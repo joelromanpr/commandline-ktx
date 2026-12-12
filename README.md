@@ -70,7 +70,7 @@ fun main(args: Array<String>) {
 }
 ```
 
-For example, pass `--source readings.csv --batch-size 50`. The example prints the validated inputs; your code performs the import. The built-in input types are `String`, `Int`, `Double`, `Boolean`, and `List<String>`.
+For example, pass `--source readings.csv --batch-size 50`. The example prints the validated inputs. Your code performs the import. The published 2.0.0 library accepts `String`, `Int`, `Double`, `Boolean` and `List<String>`.
 
 ## Reuse the inputs for a tool or job
 
@@ -102,6 +102,19 @@ val descriptor = tool.descriptor()
 ```
 
 The bridge validates calls before your handler runs. It does not include an MCP server, transport, or authorization. See the [bridge example](mcp-bridge/README.md) for invocation and errors.
+
+## Try the development version
+
+The source checkout adds native enums, `Long`, `Float` and `java.math.BigDecimal`. These additions are pending release. To try the enum example from this repository, run
+
+```bash
+./gradlew :demo:run --args='--help'
+./gradlew :demo:run --args='--text Hello --name Ada --case UPPER --count 1'
+```
+
+The second command prints `HELLO, ADA!`. The demo declares `ORIGINAL`, `UPPER` and `LOWER` once in [GreetingCase](demo/src/main/kotlin/commandline/ktx/demo/Demo.kt). The CLI and structured calls use the exact names. Help and JSON Schema list the same three choices.
+
+For stricter configuration checks use `@ConfigFile("import.properties", strict = true)`. The parser reports malformed lines, unknown keys and repeated keys by line number. For custom types, [SchemaAwareTypeConverter](mcp-bridge/README.md#custom-inputs-in-the-development-version) can supply the string schema alongside conversion logic.
 
 ## Learn more
 

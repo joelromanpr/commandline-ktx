@@ -18,7 +18,7 @@ The public core API lives under `library/src/main/kotlin/com/joelromanpr/command
 
 ## Command behavior
 
-1. `Parser.describe<T>()` inspects and validates the annotated class. Named options are ordered by canonical name; positional values are ordered by index. Duplicate aliases/indexes, unknown group references, and invalid annotation defaults fail schema validation.
+1. `Parser.describe<T>()` inspects and validates the annotated class. Each parser caches the definition and property bindings per class. Each call creates a new command instance and tracks its own results. Named options are ordered by canonical name and positional values by index. Duplicate aliases/indexes, unknown group references and invalid built-in annotation defaults fail schema validation.
 2. `parseArguments` creates a no-argument instance, scans argv, converts values, applies fallbacks, checks required inputs and mutually exclusive groups, and returns a result. Named and positional group members must explicitly declare `group = "name"`; a class-level `@OptionGroup` declares the group and whether one member is required.
 3. CLI values take priority over config file values, environment variables, annotation defaults, and property initial values. Config file paths resolve against the process working directory. `--` ends option scanning; an option can use `--name=value`; negative numbers are accepted for numeric inputs. Extra positional tokens are errors.
 4. `parseStructured` accepts typed values keyed by canonical long names (or short names where no long name exists) and positional property names. It rejects unknown fields and invalid types. It applies annotation defaults and property initial values, but does not read config or environment state.
@@ -28,9 +28,25 @@ Source precedence applies to the whole exclusive group. A configured member disp
 
 Use `--token=-value` when a sensitive string starts with a dash. A separate unrecognized flag after a sensitive option is rejected and masked. A custom Boolean converter expects an explicit string, either `--flag yes` or `--flag=yes`.
 
-Structured integer inputs accept exact whole numbers within the declared bounds, including `2.0`. Fractions, numeric strings, nonfinite numbers and overflow are rejected.
+## Input types in the development version
 
-`CommandSpec.toJsonSchema()` describes built-in types, integer bounds, required fields, and group rules with `additionalProperties: false`. Application defaults remain in `CommandSpec` metadata but are not exported as JSON Schema `default` values. A custom converter needs a caller-provided schema; the structured parser still passes its string value to that converter and does not validate arbitrary custom schema keywords.
+| Kotlin input | Structured value and schema | CLI behavior |
+| --- | --- | --- |
+| `String`, `Boolean`, `List<String>` | String, Boolean or array of strings | Boolean flags support `--verbose=false`. Lists split on their declared separator. |
+| Enum | String matching an exact constant name in the schema's `enum` list | Uses the case-sensitive name even if the enum overrides `toString()`. |
+| `Int`, `Long` | Exact whole number, including `2.0`, within signed 32-bit or 64-bit limits | Signed integer text. `@Range` applies to `Int` only. |
+| `Float`, `Double` | Finite number within the target type's limits | Decimal or scientific notation. |
+| `java.math.BigDecimal` | Number. Decode JSON directly to `BigDecimal` to preserve decimal scale and precision. | Decimal text converts directly without passing through `Double`. |
+
+Structured numeric fields reject numeric strings. A converter registered for a built-in type or enum takes precedence and accepts strings. The parser copies the converter registry at construction. Reused converter instances must be safe for concurrent calls if the application shares a parser across threads.
+
+`CommandSpec.toJsonSchema()` exports built-in types, enum choices, integer bounds, required fields and group rules with `additionalProperties: false`. Annotation defaults remain in the command metadata. Custom schemas can come from `SchemaAwareTypeConverter` or an explicit export argument, which takes precedence. Both require a string root. The converter enforces its own constraints. Export rejects custom converter defaults.
+
+## Configuration
+
+The CLI reads the optional file on every call. It trims each key and value, skips blank lines and whole-line `#` comments, and splits at the first `=`. Later equals signs and inline `#` characters are literal. Use the long option name when available, otherwise the short name, without leading dashes.
+
+The default mode ignores malformed or unknown entries and uses the last occurrence of a key. `@ConfigFile("settings.properties", strict = true)` rejects malformed lines, empty or unknown keys and duplicates even when CLI arguments override a key. Errors identify one-based line numbers without echoing line contents. Missing files allow fallback in both modes.
 
 ## Remaining limitations and useful contributions
 
@@ -39,9 +55,9 @@ These are candidate issues, not promises. Add a behavior test for a parser chang
 | Area | Current boundary | Useful next step |
 | --- | --- | --- |
 | Command shapes | Inputs are mutable properties on a class with a no-argument constructor. There are no nested subcommands or constructor-bound immutable models. | Add one capability at a time with a clear compatibility path. |
-| Custom types | Converters accept strings, and their JSON Schema must be supplied separately. The schema and converter can disagree. | Consider an optional schema-aware converter interface and focused agreement tests. |
+| Custom types | Arbitrary schema keywords are descriptive. | Test each converter against examples of accepted and rejected strings. |
 | Structured results | The library describes inputs, not handler outputs; the bridge has no MCP server, transport, authentication, or output serialization. | Keep these in applications or a separate optional adapter where a concrete use case justifies them. |
-| Configuration | Config parsing is a small `key=value` reader using a path relative to the process working directory. | Specify and test escaping, malformed lines, and repeated keys before expanding the format. |
+| Configuration | The reader treats backslashes and quotes literally. | Keep compatibility with existing files if adding escaping. |
 | Help and discovery | Help text covers annotated inputs, but there is no shell completion or command-tree discovery. | Consider after the basic command contract is stable and requested by users. |
 
 ## Contribution and release path
