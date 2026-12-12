@@ -48,4 +48,6 @@ Release when the intended changes are merged and documented, and `verify` passes
 
 3. Pushing the tag starts `release.yml` immediately. It verifies the tagged commit is on `main`, checks both module versions and the build, then publishes the core and MCP bridge artifacts to Maven Central in one Gradle invocation. After both artifacts are available, the workflow creates a GitHub Release with notes from merged pull requests. Confirm the workflow succeeds; then use another pull request to move both modules to the next `-SNAPSHOT` version.
 
+If Maven publication succeeded and only the GitHub release job failed, check the original run and the public files first. Run `gh workflow run release.yml --ref main -f published_tag=vX.Y.Z` to finish that existing tag. The manual run verifies the tagged build and checks both public POMs and JARs. It skips Maven publication. Never retag or republish an existing Maven version.
+
 Conventional Commit messages are welcome (`feat:`, `fix:`, `docs:`, `test:`), but the pull request title and description matter more than a particular commit format.

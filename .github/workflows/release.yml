@@ -4,6 +4,15 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      published_tag:
+        description: 'Existing Maven Central release tag (vX.Y.Z). Only complete the GitHub release.'
+        required: true
+        type: string
+
+env:
+  RELEASE_TAG: ${{ inputs.published_tag || github.ref_name }}
 
 permissions:
   contents: read
@@ -17,9 +26,16 @@ jobs:
     name: verify tag and build
     runs-on: ubuntu-latest
     steps:
+      - name: Validate the requested release
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$GITHUB_EVENT_NAME" == push || "$GITHUB_REF" == refs/heads/main ]]
       - name: Check out tagged commit
         uses: actions/checkout@v7
         with:
+          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', env.RELEASE_TAG) }}
           fetch-depth: 0
       - name: Set up Java 17
         uses: actions/setup-java@v6
@@ -31,10 +47,10 @@ jobs:
         run: |
           set -euo pipefail
           git fetch origin main:refs/remotes/origin/main
-          tagged_commit="$(git rev-list -n 1 "$GITHUB_REF_NAME")"
+          tagged_commit="$(git rev-list -n 1 "refs/tags/$RELEASE_TAG")"
+          [[ "$(git rev-parse HEAD)" == "$tagged_commit" ]]
           git merge-base --is-ancestor "$tagged_commit" origin/main
-          tag_version="${GITHUB_REF_NAME#v}"
-          [[ "$tag_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag_version="${RELEASE_TAG#v}"
           for project in library mcp-bridge; do
             project_version="$(./gradlew -q ":$project:properties" | sed -n 's/^version: //p')"
             [[ "$project_version" == "$tag_version" ]]
@@ -44,6 +60,7 @@ jobs:
 
   publish:
     name: publish to Maven Central
+    if: github.event_name == 'push'
     needs: verify
     runs-on: ubuntu-latest
     environment: commandline-ktx
@@ -65,7 +82,11 @@ jobs:
 
   github-release:
     name: create GitHub release
-    needs: publish
+    needs: [verify, publish]
+    if: >-
+      ${{ !cancelled() && needs.verify.result == 'success' &&
+      (needs.publish.result == 'success' ||
+       (github.event_name == 'workflow_dispatch' && needs.publish.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -73,17 +94,29 @@ jobs:
     steps:
       - name: Check out tagged release notes
         uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || format('refs/tags/{0}', env.RELEASE_TAG) }}
       - name: Confirm both artifacts are available on Maven Central
         shell: bash
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="${RELEASE_TAG#v}"
+          available() {
+            local path="$1" host status
+            for host in repo.maven.apache.org repo1.maven.org; do
+              if status="$(curl --silent --show-error --location --max-time 15 --output /dev/null \
+                --write-out '%{http_code}' "https://$host/maven2/$path")" && [[ "$status" == 200 ]]; then
+                return 0
+              fi
+              echo "$host/${path##*/} returned HTTP $status"
+            done
+            return 1
+          }
           for attempt in $(seq 1 80); do
             missing=""
             for artifact in commandline-ktx commandline-ktx-mcp-bridge; do
               for extension in pom jar; do
-                url="https://repo.maven.apache.org/maven2/io/github/joelromanpr/$artifact/$version/$artifact-$version.$extension"
-                if ! curl --fail --silent --location --max-time 15 --output /dev/null "$url"; then
+                if ! available "io/github/joelromanpr/$artifact/$version/$artifact-$version.$extension"; then
                   missing="$missing $artifact.$extension"
                 fi
               done
@@ -102,11 +135,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          notes_file="docs/releases/${GITHUB_REF_NAME}.md"
+          if gh release view "$RELEASE_TAG" --json isDraft --jq '.isDraft' | grep -qx false; then
+            echo "$RELEASE_TAG already has a published GitHub release."
+            exit 0
+          fi
+          notes_file="docs/releases/${RELEASE_TAG}.md"
           if [[ -f "$notes_file" ]]; then
-            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME" --notes "$(cat "$notes_file")"
+            gh release create "$RELEASE_TAG" --verify-tag --generate-notes --title "$RELEASE_TAG" --notes "$(cat "$notes_file")"
           else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+            gh release create "$RELEASE_TAG" --verify-tag --generate-notes --title "$RELEASE_TAG"
           fi
         env:
           GH_TOKEN: ${{ github.token }}
