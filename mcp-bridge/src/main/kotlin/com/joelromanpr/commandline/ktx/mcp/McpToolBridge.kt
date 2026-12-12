@@ -64,7 +64,8 @@ public class McpToolBridge<T : Any>(
 
 /**
  * Builds an MCP bridge from the parser's command schema and structured validator.
- * Each custom input needs both a registered converter and a string schema in [customTypeSchemas].
+ * Each custom input needs a registered converter and a string schema supplied by the
+ * converter or by [customTypeSchemas].
  */
 public inline fun <reified T : Any> Parser.mcpTool(
     name: String,

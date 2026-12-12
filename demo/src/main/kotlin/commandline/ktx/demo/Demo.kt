@@ -27,6 +27,8 @@ import com.joelromanpr.commandline.ktx.core.ParserResult
 import java.io.File
 import java.net.URL
 
+enum class GreetingCase { ORIGINAL, UPPER, LOWER }
+
 @Application(
     name = "Enhanced Demo",
     version = "2.0.0",
@@ -58,6 +60,13 @@ data class Options(
     )
     @Range(min = 1, max = 100)
     var count: Int = 1,
+
+    @Option(
+        longName = "case",
+        helpText = "Set the letter case of the greeting and name.",
+        default = "ORIGINAL"
+    )
+    var greetingCase: GreetingCase = GreetingCase.ORIGINAL,
 
     @Option(
         longName = "uri",
@@ -130,14 +139,20 @@ fun main(args: Array<String>) {
                 }
             }
 
+            val message = "${greeting ?: "Hello"}, ${options.name}!"
+            val line = when (options.greetingCase) {
+                GreetingCase.ORIGINAL -> message
+                GreetingCase.UPPER -> message.uppercase()
+                GreetingCase.LOWER -> message.lowercase()
+            }
             val content = buildString {
                 if (options.verbose) {
                     appendLine("🔊 Verbose Mode: Detailed log enabled.")
                     repeat(options.count) { i ->
-                        appendLine("  [${i + 1}/${options.count}] ${greeting ?: "Hello"}, ${options.name}!")
+                        appendLine("  [${i + 1}/${options.count}] $line")
                     }
                 } else {
-                    appendLine("👋 ${greeting ?: "Hello"}, ${options.name}!")
+                    appendLine("👋 $line")
                     if (options.count > 1) {
                         appendLine("   (Action will be performed ${options.count} times)")
                     }
