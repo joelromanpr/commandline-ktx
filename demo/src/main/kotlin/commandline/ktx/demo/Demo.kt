@@ -27,11 +27,13 @@ import com.joelromanpr.commandline.ktx.core.ParserResult
 import java.io.File
 import java.net.URL
 
+internal const val DEMO_VERSION = "2.2.0"
+
 enum class GreetingCase { ORIGINAL, UPPER, LOWER }
 
 @Application(
     name = "Enhanced Demo",
-    version = "2.1.0",
+    version = DEMO_VERSION,
     description = "A demo showcasing the power of commandline-ktx."
 )
 @ConfigFile("config.properties")
