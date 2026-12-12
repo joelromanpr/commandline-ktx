@@ -15,6 +15,8 @@
  */
 package com.joelromanpr.commandline.ktx.mcp
 
+import com.joelromanpr.commandline.ktx.CommandSpec
+import com.joelromanpr.commandline.ktx.InputKind
 import com.joelromanpr.commandline.ktx.Parser
 import com.joelromanpr.commandline.ktx.core.ParseError
 import com.joelromanpr.commandline.ktx.core.ParserResult
@@ -60,7 +62,10 @@ public class McpToolBridge<T : Any>(
     }
 }
 
-/** Builds an MCP bridge from the parser's command schema and structured validator. */
+/**
+ * Builds an MCP bridge from the parser's command schema and structured validator.
+ * Each custom input needs both a registered converter and a string schema in [customTypeSchemas].
+ */
 public inline fun <reified T : Any> Parser.mcpTool(
     name: String,
     description: String,
@@ -68,9 +73,24 @@ public inline fun <reified T : Any> Parser.mcpTool(
 ): McpToolBridge<T> = McpToolBridge(
     name = name,
     description = description,
-    inputSchema = describe<T>().toJsonSchema(customTypeSchemas),
+    inputSchema = mcpInputSchema(describe<T>(), customTypeSchemas),
     parse = { arguments -> parseStructured<T>(arguments) }
 )
+
+@PublishedApi
+internal fun Parser.mcpInputSchema(
+    spec: CommandSpec<*>,
+    customTypeSchemas: Map<KClass<*>, Map<String, Any?>>
+): Map<String, Any?> {
+    fun checkConverter(name: String, kind: InputKind, type: KClass<*>) {
+        require(kind != InputKind.CUSTOM || hasConverter(type)) {
+            "No converter registered for MCP input '$name' of type '${type.qualifiedName}'"
+        }
+    }
+    spec.options.forEach { checkConverter(it.name, it.kind, it.kotlinType) }
+    spec.positionals.forEach { checkConverter(it.name, it.kind, it.kotlinType) }
+    return spec.toJsonSchema(customTypeSchemas)
+}
 
 /** A validated tool call or recoverable argument errors. */
 public sealed class McpInvocationResult<out R> {

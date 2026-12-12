@@ -27,6 +27,8 @@ import com.joelromanpr.commandline.ktx.core.ParseError
 import com.joelromanpr.commandline.ktx.core.ParserResult
 import com.joelromanpr.commandline.ktx.core.ValueSource
 import java.io.File
+import java.math.BigDecimal
+import java.math.BigInteger
 import kotlin.collections.get
 import kotlin.reflect.KClass
 import kotlin.reflect.KMutableProperty1
@@ -35,8 +37,12 @@ import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.memberProperties
 
 public class Parser(
-    private val converters: Map<KClass<*>, TypeConverter<*>> = emptyMap()
+    converters: Map<KClass<*>, TypeConverter<*>> = emptyMap()
 ) {
+    private val converters = converters.toMap()
+
+    /** Whether a custom string converter was registered for [type] when this parser was created. */
+    public fun hasConverter(type: KClass<*>): Boolean = type in converters
 
     public companion object {
         public val Default: Parser = Parser()
@@ -102,7 +108,7 @@ public class Parser(
             errors.add(ParseError.ValidationFailed("config", "Could not read configuration file: ${exception.message}"))
             emptyMap()
         }
-        val attemptedOptions = mutableSetOf<String>()
+        val attemptedProperties = mutableSetOf<String>()
         val successfulProperties = mutableSetOf<String>()
         val sources = mutableMapOf<String, ValueSource>()
         val positionalArgs = mutableListOf<Pair<String, Int>>()
@@ -134,16 +140,21 @@ public class Parser(
             }
             val (property, option) = entry
             val optionTokenIndex = i
-            attemptedOptions.add(property.name)
+            attemptedProperties.add(property.name)
             val value = when {
                 attachedValue != null -> attachedValue
-                property.returnType.classifier == Boolean::class -> "true"
+                property.returnType.classifier == Boolean::class && !hasConverter(Boolean::class) -> "true"
                 else -> {
                     val next = args.getOrNull(i + 1)
                     if (next == null || next == "--" ||
                         (next.startsWith("-") && next != "-" && !isNegativeNumberFor(property, next))
                     ) {
                         errors.add(ParseError.MissingValue(optionToken).atToken(optionTokenIndex))
+                        if (option.sensitive && next != null && next != "--" && next.substringBefore('=') !in optionMap) {
+                            // Reject an ambiguous token without echoing a possible secret as an unknown flag.
+                            errors.add(ParseError.UnknownOption("<redacted>").atToken(i + 1))
+                            i++
+                        }
                         i++
                         continue
                     }
@@ -162,6 +173,7 @@ public class Parser(
         for ((index, pair) in valueMap.toSortedMap()) {
             val (property, value) = pair
             if (index < positionalArgs.size) {
+                attemptedProperties.add(property.name)
                 val error = setPropertyValue(property, instance, positionalArgs[index].first, argName = property.name)
                 if (error == null) {
                     successfulProperties.add(property.name)
@@ -178,23 +190,20 @@ public class Parser(
             }
         }
 
-        for ((property, option) in options) {
-            if (property.name in attemptedOptions) continue
-            if (option.group.isNotEmpty() && groupMembers.getValue(option.group).any {
-                    it != property.name && sources[it] == ValueSource.CLI
-                }) continue
-            val optionName = option.longName.ifEmpty { option.shortName.toString() }
-            val envVar = property.findAnnotation<EnvVar>()
-            val envValue = envVar?.let { System.getenv(it.name) }
-            val fallback = when {
-                configValues.containsKey(optionName) -> configValues.getValue(optionName) to ValueSource.CONFIG
-                envValue != null -> envValue to ValueSource.ENVIRONMENT
-                option.default.isNotEmpty() -> option.default to ValueSource.ANNOTATION_DEFAULT
-                else -> null
-            }
-            if (fallback != null) {
-                val (valueToSet, source) = fallback
-                attemptedOptions.add(property.name)
+        // Resolve a whole source at a time. Members at the same priority still conflict,
+        // and an invalid higher-priority input must never activate a different fallback.
+        for (source in listOf(ValueSource.CONFIG, ValueSource.ENVIRONMENT, ValueSource.ANNOTATION_DEFAULT)) {
+            val occupiedGroups = groupMembers.filterValues { members -> members.any { it in attemptedProperties } }
+            for ((property, option) in options) {
+                if (property.name in attemptedProperties || option.group in occupiedGroups) continue
+                val optionName = option.longName.ifEmpty { option.shortName.toString() }
+                val valueToSet = when (source) {
+                    ValueSource.CONFIG -> configValues[optionName]
+                    ValueSource.ENVIRONMENT -> property.findAnnotation<EnvVar>()?.let { System.getenv(it.name) }
+                    ValueSource.ANNOTATION_DEFAULT -> option.default.takeIf { it.isNotEmpty() }
+                    else -> error("Unexpected fallback source")
+                } ?: continue
+                attemptedProperties.add(property.name)
                 val error = setPropertyValue(property, instance, valueToSet, option.separator, optionName)
                 if (error == null) {
                     successfulProperties.add(property.name)
@@ -204,7 +213,7 @@ public class Parser(
         }
 
         for ((property, option) in options) {
-            if (option.required && property.name !in attemptedOptions && option.default.isEmpty()) {
+            if (option.required && property.name !in attemptedProperties && option.default.isEmpty()) {
                 errors.add(ParseError.MissingRequired(option.longName.ifEmpty { option.shortName.toString() }))
             }
         }
@@ -316,6 +325,23 @@ public class Parser(
         else ParserResult.NotParsed(errors)
     }
 
+    private fun exactInt(raw: Any): Int? = try {
+        when (raw) {
+            is Byte, is Short, is Int -> (raw as Number).toInt()
+            is Long -> Math.toIntExact(raw)
+            is BigInteger -> raw.intValueExact()
+            is BigDecimal -> raw.intValueExact()
+            is Float, is Double -> {
+                // Widen Float first so a rounded Int.MAX_VALUE cannot pass the round trip.
+                val number = (raw as Number).toDouble()
+                number.toInt().takeIf { it.toDouble() == number }
+            }
+            else -> null
+        }
+    } catch (_: ArithmeticException) {
+        null
+    }
+
     private fun <T : Any> setStructuredPropertyValue(
         property: KMutableProperty1<T, *>,
         instance: T,
@@ -334,15 +360,11 @@ public class Parser(
         val converted: Any = when (kind) {
             InputKind.STRING -> raw as? String ?: return ParseError.InvalidType(name, "String", actual)
             InputKind.INTEGER -> {
-                val integer = when (raw) {
-                    is Byte, is Short, is Int, is Long -> (raw as Number).toLong()
-                    else -> return ParseError.InvalidType(name, "Int", actual)
-                }
-                if (integer !in Int.MIN_VALUE..Int.MAX_VALUE) return ParseError.InvalidType(name, "Int", actual)
+                val integer = exactInt(raw) ?: return ParseError.InvalidType(name, "Int", actual)
                 if (minimum != null && integer < minimum || maximum != null && integer > maximum) {
                     return ParseError.ValidationFailed(name, "Value must be within the declared range.")
                 }
-                integer.toInt()
+                integer
             }
             InputKind.NUMBER -> {
                 val number = (raw as? Number)?.toDouble()
@@ -379,7 +401,8 @@ public class Parser(
     private fun <T : Any> isNegativeNumberFor(property: KMutableProperty1<T, *>, value: String): Boolean {
         if (!value.startsWith("-") || value.length == 1) return false
         return when (property.returnType.classifier) {
-            Int::class -> value.toIntOrNull() != null
+            // Keep overflowing integers with their input so conversion can report INVALID_TYPE.
+            Int::class -> (1 until value.length).all { value[it].isDigit() }
             Double::class -> value.toDoubleOrNull() != null
             else -> false
         }

@@ -204,6 +204,13 @@ public class CommandSpec<T : Any> private constructor(
                 require(orderedOptions.count { it.group == group.name && it.defaultValue != null } <= 1) {
                     "Option group '${group.name}' has more than one annotation default"
                 }
+                val requiredOptions = orderedOptions.count {
+                    it.group == group.name && it.required && it.defaultValue == null
+                }
+                val requiredPositionals = orderedPositionals.count { it.group == group.name && it.required }
+                require(requiredOptions + requiredPositionals <= 1) {
+                    "Option group '${group.name}' cannot require multiple mutually exclusive inputs"
+                }
                 GroupSpec(group.name, group.required, group.helpText, Collections.unmodifiableList(members))
             }
             val app = commandClass.findAnnotation<Application>()
