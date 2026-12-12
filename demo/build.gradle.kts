@@ -27,3 +27,10 @@ tasks.test {
 kotlin {
     jvmToolchain(17)
 }
+
+tasks.register<JavaExec>("textTools") {
+    group = "application"
+    description = "Run the nested text command demo."
+    classpath = sourceSets.main.get().runtimeClasspath
+    mainClass.set("com.joelromanpr.commandline.ktx.demo.TextCommandsKt")
+}

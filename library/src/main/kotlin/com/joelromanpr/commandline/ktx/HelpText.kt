@@ -18,7 +18,7 @@ package com.joelromanpr.commandline.ktx
 import kotlin.reflect.KClass
 
 /** Render only declared metadata, without constructing a command or reading fallback values. */
-internal fun formatHelp(spec: CommandSpec<*>): String = buildString {
+internal fun formatHelp(spec: CommandSpec<*>, invocation: String? = null): String = buildString {
     val name = spec.applicationName?.takeIf { it.isNotBlank() }
     if (name != null) {
         appendLine(listOfNotNull(name, spec.applicationVersion?.takeIf { it.isNotBlank() }).joinToString(" "))
@@ -27,7 +27,7 @@ internal fun formatHelp(spec: CommandSpec<*>): String = buildString {
     }
 
     append("Usage: ")
-    append(name?.lowercase()?.replace(" ", "-") ?: "app")
+    append(invocation ?: name?.lowercase()?.replace(" ", "-") ?: "app")
     if (spec.options.isNotEmpty()) append(" [options]")
     for (value in spec.positionals) {
         append(if (value.required) " <arg${value.index}>" else " [arg${value.index}]")

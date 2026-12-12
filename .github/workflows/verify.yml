@@ -21,6 +21,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Install shells for completion tests
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fish zsh
       - name: Check formatting, build, and test
         run: ./gradlew spotlessCheck build
       - name: Upload test reports
