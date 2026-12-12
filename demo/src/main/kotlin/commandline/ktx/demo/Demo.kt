@@ -31,7 +31,7 @@ enum class GreetingCase { ORIGINAL, UPPER, LOWER }
 
 @Application(
     name = "Enhanced Demo",
-    version = "2.0.0",
+    version = "2.1.0",
     description = "A demo showcasing the power of commandline-ktx."
 )
 @ConfigFile("config.properties")
