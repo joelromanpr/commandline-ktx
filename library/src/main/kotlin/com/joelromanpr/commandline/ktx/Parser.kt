@@ -15,13 +15,8 @@
  */
 package com.joelromanpr.commandline.ktx
 
-import com.joelromanpr.commandline.ktx.annotations.Application
-import com.joelromanpr.commandline.ktx.annotations.ConfigFile
-import com.joelromanpr.commandline.ktx.annotations.EnvVar
-import com.joelromanpr.commandline.ktx.annotations.Option
-import com.joelromanpr.commandline.ktx.annotations.OptionGroup
 import com.joelromanpr.commandline.ktx.annotations.Range
-import com.joelromanpr.commandline.ktx.annotations.Value
+import com.joelromanpr.commandline.ktx.converters.SchemaAwareTypeConverter
 import com.joelromanpr.commandline.ktx.converters.TypeConverter
 import com.joelromanpr.commandline.ktx.core.ParseError
 import com.joelromanpr.commandline.ktx.core.ParserResult
@@ -32,17 +27,26 @@ import kotlin.reflect.KClass
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.full.createInstance
 import kotlin.reflect.full.findAnnotation
-import kotlin.reflect.full.memberProperties
 
 public class Parser(
     converters: Map<KClass<*>, TypeConverter<*>> = emptyMap()
 ) {
     private val converters = converters.toMap()
+    private val converterSchemas = buildMap {
+        for ((type, converter) in this@Parser.converters) {
+            if (converter !is SchemaAwareTypeConverter<*>) continue
+            val schema = freezeSchema(converter.schema)
+            require(schema["type"] == "string") {
+                "Custom converter schema for '${type.qualifiedName}' must have type string"
+            }
+            put(type, schema)
+        }
+    }
 
     // ClassValue permits class unloading and keeps bindings isolated per converter registry.
     private val commands = object : ClassValue<CommandSpec<*>>() {
         override fun computeValue(type: Class<*>): CommandSpec<*> =
-            CommandSpec.from(type.kotlin, this@Parser.converters.keys)
+            CommandSpec.compile(type.kotlin, this@Parser.converters.keys, converterSchemas)
     }
 
     /** Whether a custom string converter was registered for [type] when this parser was created. */
@@ -334,12 +338,11 @@ public class Parser(
         sensitive: Boolean
     ): ParseError? {
         val actual = if (sensitive) "<redacted>" else raw::class.simpleName ?: "unknown"
-        if (kind == InputKind.CUSTOM) {
+        if (kind == InputKind.CUSTOM || kind == InputKind.STRING) {
             if (raw !is String) return ParseError.InvalidType(name, "String", actual)
             return setPropertyValue(property, instance, raw, argName = name)
         }
         val converted: Any = when (kind) {
-            InputKind.STRING -> raw as? String ?: return ParseError.InvalidType(name, "String", actual)
             InputKind.INTEGER -> {
                 val integer = exactInt(raw) ?: return ParseError.InvalidType(name, "Int", actual)
                 if (minimum != null && integer < minimum || maximum != null && integer > maximum) {
@@ -359,7 +362,7 @@ public class Parser(
                 if (list.any { it !is String }) return ParseError.InvalidType(name, "List<String>", actual)
                 list.filterIsInstance<String>()
             }
-            InputKind.CUSTOM -> error("Handled above")
+            InputKind.CUSTOM, InputKind.STRING -> error("Handled above")
         }
         return try {
             @Suppress("UNCHECKED_CAST")
@@ -438,7 +441,14 @@ public class Parser(
                     (property as KMutableProperty1<T, List<String>>).set(instance, items)
                 }
 
-                else -> return ParseError.InvalidType(argName, "supported type", property.returnType.toString())
+                else -> {
+                    if (type == null || !type.java.isEnum) {
+                        return ParseError.InvalidType(argName, "supported type", property.returnType.toString())
+                    }
+                    val constant = type.enumConstant(value)
+                        ?: return ParseError.InvalidType(argName, type.simpleName ?: "enum", value)
+                    (property as KMutableProperty1<T, Any>).set(instance, constant)
+                }
             }
             null
         } catch (_: Exception) {
@@ -446,63 +456,6 @@ public class Parser(
         }
     }
 
-    public fun <T : Any> generateHelpText(clazz: KClass<T>): String {
-        describe(clazz)
-        val sb = StringBuilder()
-        val appInfo = clazz.findAnnotation<Application>()
-        if (appInfo != null) {
-            sb.appendLine("${appInfo.name} ${appInfo.version}")
-            if (appInfo.description.isNotEmpty()) sb.appendLine(appInfo.description)
-            sb.appendLine()
-        }
-
-        val options = clazz.memberProperties.mapNotNull { prop -> prop.findAnnotation<Option>()?.let { prop to it } }
-        val values = clazz.memberProperties.mapNotNull { prop -> prop.findAnnotation<Value>()?.let { prop to it } }
-            .sortedBy { it.second.index }
-        val optionGroups = clazz.annotations.filterIsInstance<OptionGroup>()
-        val configFile = clazz.findAnnotation<ConfigFile>()
-
-        sb.append("Usage: ${appInfo?.name?.lowercase()?.replace(" ", "-") ?: "app"}")
-        if (options.isNotEmpty()) sb.append(" [options]")
-        values.forEach { (_, value) ->
-            sb.append(if (value.required) " <arg${value.index}>" else " [arg${value.index}]")
-        }
-        sb.appendLine("\n")
-
-        if (configFile != null) {
-            sb.appendLine("Configuration file: ${configFile.path}\n")
-        }
-
-        if (options.isNotEmpty()) {
-            sb.appendLine("Options:")
-            options.forEach { (prop, option) ->
-                val names = listOfNotNull(
-                    option.shortName.takeIf { it != '\u0000' }?.let { "-$it" },
-                    option.longName.takeIf { it.isNotEmpty() }?.let { "--$it" }).joinToString(", ")
-                val envVar = prop.findAnnotation<EnvVar>()?.let { "(env: ${it.name})" } ?: ""
-                sb.appendLine("  ${names.padEnd(20)} ${option.helpText} $envVar")
-            }
-        }
-
-        if (optionGroups.isNotEmpty()) {
-            sb.appendLine("\nOption Groups:")
-            optionGroups.forEach { group ->
-                val members = options.mapNotNull { (_, option) ->
-                    if (option.group == group.name) option.longName.takeIf { it.isNotEmpty() }?.let { "--$it" }
-                        ?: option.shortName.takeIf { it != '\u0000' }?.let { "-$it" } else null
-                } + values.mapNotNull { (_, value) ->
-                    if (value.group == group.name) "<arg${value.index}>" else null
-                }
-                sb.appendLine("  ${group.name}${if (group.required) " (required)" else ""}: ${members.joinToString(", ")}")
-            }
-        }
-
-        if (values.isNotEmpty()) {
-            sb.appendLine("\nArguments:")
-            values.forEach { (_, value) ->
-                sb.appendLine("  <arg${value.index}>${if (value.required) " (required)" else ""} ${value.helpText}")
-            }
-        }
-        return sb.toString()
-    }
+    /** Render help from the same command definition used for parsing and schema export. */
+    public fun <T : Any> generateHelpText(clazz: KClass<T>): String = formatHelp(describe(clazz))
 }

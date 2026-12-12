@@ -15,8 +15,16 @@
  */
 package com.joelromanpr.commandline.ktx.converters
 
-import kotlin.reflect.KClass
-
 public interface TypeConverter<T : Any> {
     public fun convert(value: String): T
+}
+
+/**
+ * Supplies a JSON Schema for the strings accepted by [convert].
+ * The parser snapshots [schema] at construction. A schema passed explicitly at export
+ * takes precedence. The converter is responsible for enforcing any advertised constraints.
+ */
+public interface SchemaAwareTypeConverter<T : Any> : TypeConverter<T> {
+    /** A JSON-compatible schema with a root type of string. */
+    public val schema: Map<String, Any?>
 }

@@ -57,6 +57,9 @@ public data class OptionSpec(
 ) {
     /** The stable key used for structured input and schema export. */
     public val name: String get() = longName ?: shortName.toString()
+
+    /** Exact native enum names in declaration order, or null for other inputs. */
+    public val enumNames: List<String>? get() = enumNames(kind, kotlinType)
 }
 
 /** A positional input, ordered by [index] in [CommandSpec.positionals]. */
@@ -73,7 +76,16 @@ public data class PositionalSpec(
 ) {
     /** The stable key used for structured input and schema export. */
     public val name: String get() = propertyName
+
+    /** Exact native enum names in declaration order, or null for other inputs. */
+    public val enumNames: List<String>? get() = enumNames(kind, kotlinType)
 }
+
+private fun enumNames(kind: InputKind, type: KClass<*>): List<String>? =
+    if (kind == InputKind.STRING) type.java.enumConstants?.map { (it as Enum<*>).name } else null
+
+internal fun KClass<*>.enumConstant(value: String): Any? =
+    java.enumConstants?.firstOrNull { (it as Enum<*>).name == value }
 
 /** A mutually exclusive group declared on the command class. */
 public data class GroupSpec(
@@ -97,7 +109,8 @@ public class CommandSpec<T : Any> private constructor(
     public val groups: List<GroupSpec>,
     public val applicationVersion: String?,
     public val strictConfig: Boolean,
-    internal val properties: Map<String, KMutableProperty1<T, *>>
+    internal val properties: Map<String, KMutableProperty1<T, *>>,
+    private val converterSchemas: Map<KClass<*>, Map<String, Any?>>
 ) {
     internal val aliases: Map<String, OptionSpec> = buildMap {
         for (option in options) {
@@ -113,6 +126,12 @@ public class CommandSpec<T : Any> private constructor(
         public fun <T : Any> from(
             commandClass: KClass<T>,
             converterTypes: Set<KClass<*>> = emptySet()
+        ): CommandSpec<T> = compile(commandClass, converterTypes, emptyMap())
+
+        internal fun <T : Any> compile(
+            commandClass: KClass<T>,
+            converterTypes: Set<KClass<*>>,
+            converterSchemas: Map<KClass<*>, Map<String, Any?>>
         ): CommandSpec<T> {
             val declaredGroups = commandClass.annotations.filterIsInstance<OptionGroup>()
                 .sortedBy { it.name }
@@ -172,7 +191,7 @@ public class CommandSpec<T : Any> private constructor(
                         "Sensitive option '${property.name}' cannot declare an annotation default"
                     }
                     if (option.default.isNotEmpty() && kind != InputKind.CUSTOM) {
-                        require(validDefault(kind, option.default, range)) {
+                        require(validDefault(kind, type, option.default, range)) {
                             "Option '${property.name}' has an invalid annotation default"
                         }
                     }
@@ -236,12 +255,13 @@ public class CommandSpec<T : Any> private constructor(
                 Collections.unmodifiableList(orderedOptions),
                 Collections.unmodifiableList(orderedPositionals),
                 Collections.unmodifiableList(groups),
-                app?.version, config?.strict == true, Collections.unmodifiableMap(properties)
+                app?.version, config?.strict == true, Collections.unmodifiableMap(properties), converterSchemas
             )
         }
 
-        private fun validDefault(kind: InputKind, value: String, range: Range?): Boolean = when (kind) {
-            InputKind.STRING, InputKind.STRING_LIST -> true
+        private fun validDefault(kind: InputKind, type: KClass<*>, value: String, range: Range?): Boolean = when (kind) {
+            InputKind.STRING -> type == String::class || type.enumConstant(value) != null
+            InputKind.STRING_LIST -> true
             InputKind.INTEGER -> value.toIntOrNull()?.let { number ->
                 range == null || number in range.min..range.max
             } ?: false
@@ -261,13 +281,16 @@ public class CommandSpec<T : Any> private constructor(
                 }
                 InputKind.STRING_LIST
             }
-            else -> InputKind.CUSTOM
+            else -> if (classifier.java.isEnum) {
+                require(classifier.java.enumConstants.isNotEmpty()) { "Enum inputs must declare at least one constant" }
+                InputKind.STRING
+            } else InputKind.CUSTOM
         }
     }
 
     /**
-     * Export an object-root JSON Schema for structured callers. Custom converters need an
-     * explicit schema so their input type is never guessed.
+     * Export an object-root JSON Schema for structured callers. An entry in [customTypeSchemas]
+     * overrides the schema provided by a schema-aware converter.
      */
     public fun toJsonSchema(
         customTypeSchemas: Map<KClass<*>, Map<String, Any?>> = emptyMap()
@@ -311,18 +334,7 @@ public class CommandSpec<T : Any> private constructor(
             }
         }
         if (groupRules.isNotEmpty()) result["allOf"] = groupRules
-        @Suppress("UNCHECKED_CAST")
-        return freeze(result) as Map<String, Any?>
-    }
-
-    private fun freeze(value: Any?): Any? = when (value) {
-        is Map<*, *> -> {
-            val copy = linkedMapOf<String, Any?>()
-            value.forEach { (key, item) -> copy[key as String] = freeze(item) }
-            Collections.unmodifiableMap(copy)
-        }
-        is List<*> -> Collections.unmodifiableList(value.map(::freeze))
-        else -> value
+        return freezeSchema(result)
     }
 
     private fun valueSchema(
@@ -340,7 +352,7 @@ public class CommandSpec<T : Any> private constructor(
             InputKind.BOOLEAN -> linkedMapOf("type" to "boolean")
             InputKind.STRING_LIST -> linkedMapOf("type" to "array", "items" to mapOf("type" to "string"))
             InputKind.CUSTOM -> {
-                val custom = customTypeSchemas[kotlinType]
+                val custom = customTypeSchemas[kotlinType] ?: converterSchemas[kotlinType]
                     ?: throw IllegalArgumentException("No JSON Schema supplied for custom type '${kotlinType.qualifiedName}'")
                 require(custom["type"] == "string") {
                     "Custom converter schema for '${kotlinType.qualifiedName}' must have type string"
@@ -349,10 +361,25 @@ public class CommandSpec<T : Any> private constructor(
             }
         }
         if (description.isNotBlank()) schema["description"] = description
+        enumNames(kind, kotlinType)?.let { schema["enum"] = it }
         if (kind == InputKind.INTEGER) {
             schema["minimum"] = minimum ?: Int.MIN_VALUE
             schema["maximum"] = maximum ?: Int.MAX_VALUE
         }
         return schema
     }
+}
+
+@Suppress("UNCHECKED_CAST")
+internal fun freezeSchema(schema: Map<String, Any?>): Map<String, Any?> =
+    freeze(schema) as Map<String, Any?>
+
+private fun freeze(value: Any?): Any? = when (value) {
+    is Map<*, *> -> {
+        val copy = linkedMapOf<String, Any?>()
+        value.forEach { (key, item) -> copy[key as String] = freeze(item) }
+        Collections.unmodifiableMap(copy)
+    }
+    is List<*> -> Collections.unmodifiableList(value.map(::freeze))
+    else -> value
 }

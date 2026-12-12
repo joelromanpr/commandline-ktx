@@ -15,11 +15,17 @@
  */
 package com.joelromanpr.commandline.ktx.demo
 
-import com.joelromanpr.commandline.ktx.converters.TypeConverter
+import com.joelromanpr.commandline.ktx.converters.SchemaAwareTypeConverter
 
 data class Uri(val scheme: String, val host: String, val port: Int)
 
-class UriConverter : TypeConverter<Uri> {
+class UriConverter : SchemaAwareTypeConverter<Uri> {
+    override val schema: Map<String, Any?> = mapOf(
+        "type" to "string",
+        "format" to "uri",
+        "examples" to listOf("http://example.com:8080")
+    )
+
     override fun convert(value: String): Uri {
         val parts = value.split("://")
         val scheme = parts[0]
