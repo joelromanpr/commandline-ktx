@@ -1,0 +1,56 @@
+public final class com/joelromanpr/commandline/ktx/mcp/McpInputError {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;)Lcom/joelromanpr/commandline/ktx/mcp/McpInputError;
+	public static synthetic fun copy$default (Lcom/joelromanpr/commandline/ktx/mcp/McpInputError;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/Integer;ILjava/lang/Object;)Lcom/joelromanpr/commandline/ktx/mcp/McpInputError;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Ljava/lang/String;
+	public final fun getField ()Ljava/lang/String;
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getTokenIndex ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public final fun toMap ()Ljava/util/Map;
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class com/joelromanpr/commandline/ktx/mcp/McpInvocationResult {
+}
+
+public final class com/joelromanpr/commandline/ktx/mcp/McpInvocationResult$InvalidArguments : com/joelromanpr/commandline/ktx/mcp/McpInvocationResult {
+	public fun <init> (Ljava/util/List;)V
+	public final fun asMcpToolResult ()Ljava/util/Map;
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lcom/joelromanpr/commandline/ktx/mcp/McpInvocationResult$InvalidArguments;
+	public static synthetic fun copy$default (Lcom/joelromanpr/commandline/ktx/mcp/McpInvocationResult$InvalidArguments;Ljava/util/List;ILjava/lang/Object;)Lcom/joelromanpr/commandline/ktx/mcp/McpInvocationResult$InvalidArguments;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getErrors ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/joelromanpr/commandline/ktx/mcp/McpInvocationResult$Success : com/joelromanpr/commandline/ktx/mcp/McpInvocationResult {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun copy (Ljava/lang/Object;)Lcom/joelromanpr/commandline/ktx/mcp/McpInvocationResult$Success;
+	public static synthetic fun copy$default (Lcom/joelromanpr/commandline/ktx/mcp/McpInvocationResult$Success;Ljava/lang/Object;ILjava/lang/Object;)Lcom/joelromanpr/commandline/ktx/mcp/McpInvocationResult$Success;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/joelromanpr/commandline/ktx/mcp/McpToolBridge {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlin/jvm/functions/Function1;)V
+	public final fun descriptor ()Ljava/util/Map;
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun invoke (Ljava/util/Map;Lkotlin/jvm/functions/Function1;)Lcom/joelromanpr/commandline/ktx/mcp/McpInvocationResult;
+}
+
+public final class com/joelromanpr/commandline/ktx/mcp/McpToolBridgeKt {
+	public static final fun mcpInputSchema (Lcom/joelromanpr/commandline/ktx/Parser;Lcom/joelromanpr/commandline/ktx/CommandSpec;Ljava/util/Map;)Ljava/util/Map;
+}
+
