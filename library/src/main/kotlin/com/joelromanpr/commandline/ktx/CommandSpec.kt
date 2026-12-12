@@ -22,12 +22,16 @@ import com.joelromanpr.commandline.ktx.annotations.Option
 import com.joelromanpr.commandline.ktx.annotations.OptionGroup
 import com.joelromanpr.commandline.ktx.annotations.Range
 import com.joelromanpr.commandline.ktx.annotations.Value
+import java.lang.reflect.Modifier
 import java.math.BigDecimal
 import java.util.Collections
 import kotlin.reflect.KClass
 import kotlin.reflect.KMutableProperty1
+import kotlin.reflect.KProperty1
+import kotlin.reflect.KVisibility
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.memberProperties
+import kotlin.reflect.full.primaryConstructor
 
 /** The JSON-compatible shape of an annotated property. */
 public enum class InputKind {
@@ -110,9 +114,14 @@ public class CommandSpec<T : Any> private constructor(
     public val groups: List<GroupSpec>,
     public val applicationVersion: String?,
     public val strictConfig: Boolean,
-    internal val properties: Map<String, KMutableProperty1<T, *>>,
+    internal val properties: Map<String, KProperty1<T, *>>,
     private val converterSchemas: Map<KClass<*>, Map<String, Any?>>
 ) {
+    internal val binding: ConstructorBinding<T>? =
+        if (properties.values.any { it !is KMutableProperty1<*, *> }) {
+            ConstructorBinding(requireNotNull(commandClass.primaryConstructor))
+        } else null
+
     internal val aliases: Map<String, OptionSpec> = buildMap {
         for (option in options) {
             option.shortName?.let { put("-$it", option) }
@@ -144,21 +153,40 @@ public class CommandSpec<T : Any> private constructor(
 
             val options = mutableListOf<OptionSpec>()
             val positionals = mutableListOf<PositionalSpec>()
-            val properties = mutableMapOf<String, KMutableProperty1<T, *>>()
+            val properties = mutableMapOf<String, KProperty1<T, *>>()
+            val inputs = commandClass.memberProperties.sortedBy { it.name }.filter {
+                it.findAnnotation<Option>() != null || it.findAnnotation<Value>() != null
+            }
+            val binding = if (inputs.any { it !is KMutableProperty1<*, *> }) {
+                val constructor = commandClass.primaryConstructor
+                require(
+                    commandClass.isData && Modifier.isPublic(commandClass.java.modifiers) &&
+                        constructor != null && constructor.visibility == KVisibility.PUBLIC
+                ) {
+                    "Read-only inputs require a JVM-public data class with a public primary constructor"
+                }
+                val annotated = inputs.map { it.name }.toSet()
+                for (parameter in constructor.parameters) {
+                    require(parameter.isOptional || parameter.name in annotated) {
+                        "Constructor parameter '${parameter.name}' needs an input annotation or a Kotlin default"
+                    }
+                }
+                ConstructorBinding(constructor)
+            } else null
             val aliases = mutableSetOf<String>()
             val positions = mutableSetOf<Int>()
-            for (property in commandClass.memberProperties.sortedBy { it.name }) {
+            for (property in inputs) {
                 val option = property.findAnnotation<Option>()
                 val value = property.findAnnotation<Value>()
                 require(option == null || value == null) {
                     "Property '${property.name}' cannot be both an option and a positional value"
                 }
-                if (option == null && value == null) continue
-                require(property is KMutableProperty1<*, *>) {
-                    "Annotated property '${property.name}' must be mutable"
+                val parameter = binding?.parameters?.get(property.name)
+                require(binding == null || parameter != null) {
+                    "Annotated property '${property.name}' must be a primary constructor parameter"
                 }
-                @Suppress("UNCHECKED_CAST")
-                properties[property.name] = property as KMutableProperty1<T, *>
+                val needsValue = parameter != null && !parameter.isOptional
+                properties[property.name] = property
                 val type = property.returnType.classifier as? KClass<*>
                     ?: throw IllegalArgumentException("Unsupported type on '${property.name}'")
                 val kind = if (type in converterTypes) InputKind.CUSTOM else kindOf(property.returnType, type)
@@ -198,7 +226,7 @@ public class CommandSpec<T : Any> private constructor(
                     }
                     options.add(
                         OptionSpec(
-                            property.name, longName, shortName, kind, type, option.required,
+                            property.name, longName, shortName, kind, type, option.required || needsValue,
                             option.helpText, option.default.takeIf { it.isNotEmpty() },
                             property.findAnnotation<EnvVar>()?.name, group,
                             option.separator.takeIf { it.isNotEmpty() },
@@ -215,7 +243,7 @@ public class CommandSpec<T : Any> private constructor(
                     }
                     positionals.add(
                         PositionalSpec(
-                            property.name, value.index, kind, type, value.required,
+                            property.name, value.index, kind, type, value.required || needsValue,
                             value.helpText, group, range?.min, range?.max
                         )
                     )
@@ -239,6 +267,12 @@ public class CommandSpec<T : Any> private constructor(
                 require(members.isNotEmpty()) { "Option group '${group.name}' has no members" }
                 require(orderedOptions.count { it.group == group.name && it.defaultValue != null } <= 1) {
                     "Option group '${group.name}' has more than one annotation default"
+                }
+                if (members.size > 1 && binding != null) {
+                    val fallback = orderedOptions.firstOrNull { it.group == group.name && it.defaultValue != null }
+                    require(fallback == null || binding.parameters.getValue(fallback.propertyName).isOptional) {
+                        "Group fallback '${fallback?.name}' needs a Kotlin default when another member is selected"
+                    }
                 }
                 val requiredOptions = orderedOptions.count {
                     it.group == group.name && it.required && it.defaultValue == null

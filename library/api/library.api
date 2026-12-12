@@ -1,3 +1,16 @@
+public final class com/joelromanpr/commandline/ktx/CommandMatch {
+	public fun <init> (Ljava/lang/String;Ljava/lang/Object;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Object;
+	public final fun copy (Ljava/lang/String;Ljava/lang/Object;)Lcom/joelromanpr/commandline/ktx/CommandMatch;
+	public static synthetic fun copy$default (Lcom/joelromanpr/commandline/ktx/CommandMatch;Ljava/lang/String;Ljava/lang/Object;ILjava/lang/Object;)Lcom/joelromanpr/commandline/ktx/CommandMatch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPath ()Ljava/lang/String;
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class com/joelromanpr/commandline/ktx/CommandSpec {
 	public static final field Companion Lcom/joelromanpr/commandline/ktx/CommandSpec$Companion;
 	public synthetic fun <init> (Lkotlin/reflect/KClass;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ZLjava/util/Map;Ljava/util/Map;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -17,6 +30,22 @@ public final class com/joelromanpr/commandline/ktx/CommandSpec {
 public final class com/joelromanpr/commandline/ktx/CommandSpec$Companion {
 	public final fun from (Lkotlin/reflect/KClass;Ljava/util/Set;)Lcom/joelromanpr/commandline/ktx/CommandSpec;
 	public static synthetic fun from$default (Lcom/joelromanpr/commandline/ktx/CommandSpec$Companion;Lkotlin/reflect/KClass;Ljava/util/Set;ILjava/lang/Object;)Lcom/joelromanpr/commandline/ktx/CommandSpec;
+}
+
+public final class com/joelromanpr/commandline/ktx/CommandTree {
+	public fun <init> (Ljava/lang/String;Ljava/util/Map;Lcom/joelromanpr/commandline/ktx/Parser;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/Map;Lcom/joelromanpr/commandline/ktx/Parser;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun describe (Ljava/lang/String;)Lcom/joelromanpr/commandline/ktx/CommandSpec;
+	public final fun generateCompletionScript (Lcom/joelromanpr/commandline/ktx/Shell;)Ljava/lang/String;
+	public final fun generateHelpText (Ljava/lang/String;)Ljava/lang/String;
+	public static synthetic fun generateHelpText$default (Lcom/joelromanpr/commandline/ktx/CommandTree;Ljava/lang/String;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun parseArguments ([Ljava/lang/String;)Lcom/joelromanpr/commandline/ktx/core/ParserResult;
+	public final fun parseStructured (Ljava/lang/String;Ljava/util/Map;)Lcom/joelromanpr/commandline/ktx/core/ParserResult;
+}
+
+public final class com/joelromanpr/commandline/ktx/CompletionKt {
+	public static final fun generateCompletionScript (Lcom/joelromanpr/commandline/ktx/CommandSpec;Ljava/lang/String;Lcom/joelromanpr/commandline/ktx/Shell;)Ljava/lang/String;
 }
 
 public final class com/joelromanpr/commandline/ktx/GroupSpec {
@@ -130,6 +159,15 @@ public final class com/joelromanpr/commandline/ktx/PositionalSpec {
 	public final fun getRequired ()Z
 	public fun hashCode ()I
 	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/joelromanpr/commandline/ktx/Shell : java/lang/Enum {
+	public static final field BASH Lcom/joelromanpr/commandline/ktx/Shell;
+	public static final field FISH Lcom/joelromanpr/commandline/ktx/Shell;
+	public static final field ZSH Lcom/joelromanpr/commandline/ktx/Shell;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/joelromanpr/commandline/ktx/Shell;
+	public static fun values ()[Lcom/joelromanpr/commandline/ktx/Shell;
 }
 
 public abstract interface annotation class com/joelromanpr/commandline/ktx/annotations/Application : java/lang/annotation/Annotation {

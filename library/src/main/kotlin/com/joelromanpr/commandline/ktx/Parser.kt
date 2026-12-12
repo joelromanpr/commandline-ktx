@@ -23,8 +23,7 @@ import com.joelromanpr.commandline.ktx.core.ParserResult
 import com.joelromanpr.commandline.ktx.core.ValueSource
 import java.math.BigDecimal
 import kotlin.reflect.KClass
-import kotlin.reflect.KMutableProperty1
-import kotlin.reflect.full.createInstance
+import kotlin.reflect.KProperty1
 import kotlin.reflect.full.findAnnotation
 
 public class Parser(
@@ -84,10 +83,10 @@ public class Parser(
                 listOf(ParseError.ValidationFailed("schema", exception.message ?: "Invalid command definition."))
             )
         }
-        val instance: T = try {
-            clazz.createInstance()
+        val target = try {
+            CommandValues.create(spec)
         } catch (_: Exception) {
-            errors.add(ParseError.InitializationFailed("Failed to create instance of ${clazz.simpleName}. Ensure it's a data class or has a no-arg constructor."))
+            errors.add(ParseError.InitializationFailed("Failed to create instance of ${clazz.simpleName}."))
             return ParserResult.NotParsed(errors)
         }
 
@@ -151,7 +150,7 @@ public class Parser(
                     next
                 }
             }
-            val error = setPropertyValue(property, instance, value, option.separator.orEmpty(), optionToken)
+            val error = setPropertyValue(property, target, value, option.separator.orEmpty(), optionToken)
             if (error == null) {
                 supplied.add(option.name)
                 sources[property.name] = ValueSource.CLI
@@ -164,7 +163,7 @@ public class Parser(
             if (token != null) {
                 attempted.add(positional.name)
                 val property = spec.properties.getValue(positional.propertyName)
-                val error = setPropertyValue(property, instance, token.first, argName = positional.name)
+                val error = setPropertyValue(property, target, token.first, argName = positional.name)
                 if (error == null) {
                     supplied.add(positional.name)
                     sources[property.name] = ValueSource.CLI
@@ -193,7 +192,7 @@ public class Parser(
                 } ?: continue
                 attempted.add(option.name)
                 val property = spec.properties.getValue(option.propertyName)
-                val error = setPropertyValue(property, instance, valueToSet, option.separator.orEmpty(), option.name)
+                val error = setPropertyValue(property, target, valueToSet, option.separator.orEmpty(), option.name)
                 if (error == null) {
                     supplied.add(option.name)
                     sources[property.name] = source
@@ -208,8 +207,7 @@ public class Parser(
         }
         validateGroups(spec, supplied, errors)
 
-        return if (errors.isEmpty()) ParserResult.Parsed(instance).withSources(sources)
-        else ParserResult.NotParsed(errors)
+        return target.finish(errors, sources)
     }
 
     /**
@@ -224,8 +222,8 @@ public class Parser(
                 listOf(ParseError.ValidationFailed("schema", exception.message ?: "Invalid command definition."))
             )
         }
-        val instance = try {
-            clazz.createInstance()
+        val target = try {
+            CommandValues.create(spec)
         } catch (_: Exception) {
             return ParserResult.NotParsed(
                 listOf(ParseError.InitializationFailed("Failed to create instance of ${clazz.simpleName}."))
@@ -257,11 +255,11 @@ public class Parser(
             }
             val error = if (explicit) {
                 setStructuredPropertyValue(
-                    property, instance, raw, option.kind, option.name,
+                    property, target, raw, option.kind, option.name,
                     option.minimum, option.maximum, option.sensitive
                 )
             } else {
-                setPropertyValue(property, instance, raw as String, option.separator ?: "", option.name)
+                setPropertyValue(property, target, raw as String, option.separator ?: "", option.name)
             }
             if (error == null) {
                 supplied.add(option.name)
@@ -282,7 +280,7 @@ public class Parser(
                 continue
             }
             val error = setStructuredPropertyValue(
-                properties.getValue(positional.propertyName), instance, raw,
+                properties.getValue(positional.propertyName), target, raw,
                 positional.kind, positional.name, positional.minimum, positional.maximum, false
             )
             if (error == null) {
@@ -293,8 +291,7 @@ public class Parser(
             }
         }
         validateGroups(spec, supplied, errors)
-        return if (errors.isEmpty()) ParserResult.Parsed(instance).withSources(sources)
-        else ParserResult.NotParsed(errors)
+        return target.finish(errors, sources)
     }
 
     private fun validateGroups(spec: CommandSpec<*>, supplied: Set<String>, errors: MutableList<ParseError>) {
@@ -310,8 +307,8 @@ public class Parser(
     }
 
     private fun <T : Any> setStructuredPropertyValue(
-        property: KMutableProperty1<T, *>,
-        instance: T,
+        property: KProperty1<T, *>,
+        target: CommandValues<T>,
         raw: Any,
         kind: InputKind,
         name: String,
@@ -322,7 +319,7 @@ public class Parser(
         val actual = if (sensitive) "<redacted>" else raw::class.simpleName ?: "unknown"
         if (kind == InputKind.CUSTOM || kind == InputKind.STRING) {
             if (raw !is String) return ParseError.InvalidType(name, "String", actual)
-            return setPropertyValue(property, instance, raw, argName = name)
+            return setPropertyValue(property, target, raw, argName = name)
         }
         val type = property.returnType.classifier
         val converted: Any = when (kind) {
@@ -354,8 +351,7 @@ public class Parser(
             InputKind.CUSTOM, InputKind.STRING -> error("Handled above")
         }
         return try {
-            @Suppress("UNCHECKED_CAST")
-            (property as KMutableProperty1<T, Any>).set(instance, converted)
+            target.set(property, converted)
             null
         } catch (_: Exception) {
             ParseError.InvalidType(name, kind.name, actual)
@@ -382,72 +378,48 @@ public class Parser(
     }
 
     private fun <T : Any> setPropertyValue(
-        property: KMutableProperty1<T, *>,
-        instance: T,
+        property: KProperty1<T, *>,
+        target: CommandValues<T>,
         value: String,
         separator: String = "",
         argName: String
     ): ParseError? {
         val type = property.returnType.classifier as? KClass<*>
-        if (converters.containsKey(type)) {
-            return try {
-                @Suppress("UNCHECKED_CAST")
-                (property as KMutableProperty1<T, Any>).set(instance, converters[type]!!.convert(value))
-                null
-            } catch (_: Exception) {
-                ParseError.InvalidType(argName, type!!.simpleName!!, value)
-            }
-        }
-
+        val converter = converters[type]
         return try {
-            @Suppress("UNCHECKED_CAST")
-            when (type) {
-                String::class -> (property as KMutableProperty1<T, String>).set(instance, value)
+            val converted: Any = if (converter != null) converter.convert(value) else when (type) {
+                String::class -> value
                 Int::class -> {
-                    val intValue = value.toInt()
+                    val number = value.toInt()
                     val range = property.findAnnotation<Range>()
-                    if (range != null && (intValue < range.min || intValue > range.max)) {
+                    if (range != null && number !in range.min..range.max) {
                         return ParseError.ValidationFailed(
                             argName,
-                            "Value must be between ${range.min} and ${range.max}, got $intValue"
+                            "Value must be between ${range.min} and ${range.max}, got $number"
                         )
                     }
-                    (property as KMutableProperty1<T, Int>).set(instance, intValue)
+                    number
                 }
-
-                Long::class -> (property as KMutableProperty1<T, Long>).set(instance, value.toLong())
-                BigDecimal::class -> (property as KMutableProperty1<T, BigDecimal>).set(instance, value.toBigDecimal())
-                Float::class -> {
-                    val number = parseFloat(value) ?: return ParseError.InvalidType(argName, "finite Float", value)
-                    (property as KMutableProperty1<T, Float>).set(instance, number)
-                }
-                Double::class -> {
-                    val doubleValue = value.toDouble()
-                    if (!doubleValue.isFinite()) return ParseError.InvalidType(argName, "finite Double", value)
-                    (property as KMutableProperty1<T, Double>).set(instance, doubleValue)
-                }
-                Boolean::class -> {
-                    val booleanValue = value.toBooleanStrictOrNull()
-                        ?: return ParseError.InvalidType(argName, "Boolean (true or false)", value)
-                    (property as KMutableProperty1<T, Boolean>).set(instance, booleanValue)
-                }
-                List::class -> {
-                    val items = if (separator.isNotEmpty()) value.split(separator) else listOf(value)
-                    (property as KMutableProperty1<T, List<String>>).set(instance, items)
-                }
-
+                Long::class -> value.toLong()
+                BigDecimal::class -> value.toBigDecimal()
+                Float::class -> parseFloat(value) ?: return ParseError.InvalidType(argName, "finite Float", value)
+                Double::class -> value.toDouble().takeIf { it.isFinite() }
+                    ?: return ParseError.InvalidType(argName, "finite Double", value)
+                Boolean::class -> value.toBooleanStrictOrNull()
+                    ?: return ParseError.InvalidType(argName, "Boolean (true or false)", value)
+                List::class -> if (separator.isNotEmpty()) value.split(separator) else listOf(value)
                 else -> {
                     if (type == null || !type.java.isEnum) {
                         return ParseError.InvalidType(argName, "supported type", property.returnType.toString())
                     }
-                    val constant = type.enumConstant(value)
-                        ?: return ParseError.InvalidType(argName, type.simpleName ?: "enum", value)
-                    (property as KMutableProperty1<T, Any>).set(instance, constant)
+                    type.enumConstant(value) ?: return ParseError.InvalidType(argName, type.simpleName ?: "enum", value)
                 }
             }
+            target.set(property, converted)
             null
         } catch (_: Exception) {
-            ParseError.InvalidType(argName, property.returnType.toString(), value)
+            val expected = if (converter != null) type?.simpleName else null
+            ParseError.InvalidType(argName, expected ?: property.returnType.toString(), value)
         }
     }
 
