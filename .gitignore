@@ -8,6 +8,7 @@
 /demo/build
 /library/build
 /mcp-bridge/build
+/benchmarks/build
 
 # Gradle wrapper caches and files
 .gradle

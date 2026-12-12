@@ -17,7 +17,7 @@ External contributors can keep a fork current with `git fetch upstream` and bran
 
 ## Local development
 
-The Gradle wrapper supplies Gradle 8.14, and the modules use a Java 17 toolchain. The repository has three modules: `library` contains the published parser and tests, `mcp-bridge` is an optional published adapter, and `demo` shows an application using the library.
+The Gradle wrapper supplies Gradle 8.14, and the modules use a Java 17 toolchain. The `library` and `mcp-bridge` modules provide the published parser and optional adapter. The `demo` module contains runnable examples and `benchmarks` holds opt-in JMH performance tests.
 
 ```bash
 ./gradlew spotlessCheck build
@@ -26,6 +26,8 @@ The Gradle wrapper supplies Gradle 8.14, and the modules use a Java 17 toolchain
 ```
 
 `./scripts/prepare_for_pr.sh --check -y` checks Spotless without editing files. Its default mode applies formatting. Keep generated files, local credentials, and unrelated worktree changes out of the pull request.
+
+The build checks both published JVM APIs against versioned signature files. Review differences before updating the baselines. See [benchmarks and compatibility checks](benchmarks/README.md) for commands and tradeoffs.
 
 For architecture and known limitations, see [Project map](docs/PROJECT_MAP.md). Keep CLI parsing, structured input, and schema export aligned when changing input behavior.
 

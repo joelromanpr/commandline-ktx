@@ -6,3 +6,4 @@ rootProject.name = "commandline-ktx"
 include("library")
 include("demo")
 include("mcp-bridge")
+include("benchmarks")

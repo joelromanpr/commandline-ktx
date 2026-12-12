@@ -1,0 +1,2 @@
+# Kotlin's ABI generator separates declarations with a blank line, including the final one.
+*/api/*.api text eol=lf whitespace=-blank-at-eof

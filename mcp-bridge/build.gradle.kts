@@ -20,6 +20,14 @@ tasks.test {
 kotlin {
     jvmToolchain(17)
     explicitApi()
+    @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
+    abiValidation {
+        enabled.set(true)
+    }
+}
+
+tasks.check {
+    dependsOn("checkLegacyAbi")
 }
 
 version = "2.2.0-SNAPSHOT"
