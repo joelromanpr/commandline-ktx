@@ -24,6 +24,7 @@ import com.joelromanpr.commandline.ktx.annotations.Range
 import com.joelromanpr.commandline.ktx.annotations.Value
 import java.util.Collections
 import kotlin.reflect.KClass
+import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.memberProperties
 
@@ -93,8 +94,20 @@ public class CommandSpec<T : Any> private constructor(
     public val configFile: String?,
     public val options: List<OptionSpec>,
     public val positionals: List<PositionalSpec>,
-    public val groups: List<GroupSpec>
+    public val groups: List<GroupSpec>,
+    public val applicationVersion: String?,
+    public val strictConfig: Boolean,
+    internal val properties: Map<String, KMutableProperty1<T, *>>
 ) {
+    internal val aliases: Map<String, OptionSpec> = buildMap {
+        for (option in options) {
+            option.shortName?.let { put("-$it", option) }
+            option.longName?.let { put("--$it", option) }
+        }
+    }
+    internal val optionNames: Set<String> = options.map { it.name }.toSet()
+    internal val inputNames: Set<String> = optionNames + positionals.map { it.name }
+
     public companion object {
         /** Compile and validate a command definition before accepting any input. */
         public fun <T : Any> from(
@@ -111,6 +124,7 @@ public class CommandSpec<T : Any> private constructor(
 
             val options = mutableListOf<OptionSpec>()
             val positionals = mutableListOf<PositionalSpec>()
+            val properties = mutableMapOf<String, KMutableProperty1<T, *>>()
             val aliases = mutableSetOf<String>()
             val positions = mutableSetOf<Int>()
             for (property in commandClass.memberProperties.sortedBy { it.name }) {
@@ -120,9 +134,11 @@ public class CommandSpec<T : Any> private constructor(
                     "Property '${property.name}' cannot be both an option and a positional value"
                 }
                 if (option == null && value == null) continue
-                require(property is kotlin.reflect.KMutableProperty1<*, *>) {
+                require(property is KMutableProperty1<*, *>) {
                     "Annotated property '${property.name}' must be mutable"
                 }
+                @Suppress("UNCHECKED_CAST")
+                properties[property.name] = property as KMutableProperty1<T, *>
                 val type = property.returnType.classifier as? KClass<*>
                     ?: throw IllegalArgumentException("Unsupported type on '${property.name}'")
                 val kind = if (type in converterTypes) InputKind.CUSTOM else kindOf(property.returnType, type)
@@ -214,12 +230,13 @@ public class CommandSpec<T : Any> private constructor(
                 GroupSpec(group.name, group.required, group.helpText, Collections.unmodifiableList(members))
             }
             val app = commandClass.findAnnotation<Application>()
+            val config = commandClass.findAnnotation<ConfigFile>()
             return CommandSpec(
-                commandClass, app?.name, app?.description,
-                commandClass.findAnnotation<ConfigFile>()?.path,
+                commandClass, app?.name, app?.description, config?.path,
                 Collections.unmodifiableList(orderedOptions),
                 Collections.unmodifiableList(orderedPositionals),
-                Collections.unmodifiableList(groups)
+                Collections.unmodifiableList(groups),
+                app?.version, config?.strict == true, Collections.unmodifiableMap(properties)
             )
         }
 

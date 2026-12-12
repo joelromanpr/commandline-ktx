@@ -15,6 +15,11 @@
  */
 package com.joelromanpr.commandline.ktx.annotations
 
+/**
+ * Read an optional key=value file relative to the process working directory.
+ * With [strict] enabled, malformed lines, unknown keys and duplicate keys fail CLI parsing.
+ * Structured input never reads this file.
+ */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)
-public annotation class ConfigFile(val path: String)
+public annotation class ConfigFile(val path: String, val strict: Boolean = false)
