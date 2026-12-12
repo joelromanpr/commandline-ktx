@@ -27,6 +27,8 @@ import com.joelromanpr.commandline.ktx.core.ParseError
 import com.joelromanpr.commandline.ktx.core.ParserResult
 import com.joelromanpr.commandline.ktx.core.ValueSource
 import java.io.File
+import java.math.BigDecimal
+import java.math.BigInteger
 import kotlin.collections.get
 import kotlin.reflect.KClass
 import kotlin.reflect.KMutableProperty1
@@ -35,8 +37,12 @@ import kotlin.reflect.full.findAnnotation
 import kotlin.reflect.full.memberProperties
 
 public class Parser(
-    private val converters: Map<KClass<*>, TypeConverter<*>> = emptyMap()
+    converters: Map<KClass<*>, TypeConverter<*>> = emptyMap()
 ) {
+    private val converters = converters.toMap()
+
+    /** Whether a custom string converter was registered for [type] when this parser was created. */
+    public fun hasConverter(type: KClass<*>): Boolean = type in converters
 
     public companion object {
         public val Default: Parser = Parser()
@@ -316,6 +322,23 @@ public class Parser(
         else ParserResult.NotParsed(errors)
     }
 
+    private fun exactInt(raw: Any): Int? = try {
+        when (raw) {
+            is Byte, is Short, is Int -> (raw as Number).toInt()
+            is Long -> Math.toIntExact(raw)
+            is BigInteger -> raw.intValueExact()
+            is BigDecimal -> raw.intValueExact()
+            is Float, is Double -> {
+                // Widen Float first so a rounded Int.MAX_VALUE cannot pass the round trip.
+                val number = (raw as Number).toDouble()
+                number.toInt().takeIf { it.toDouble() == number }
+            }
+            else -> null
+        }
+    } catch (_: ArithmeticException) {
+        null
+    }
+
     private fun <T : Any> setStructuredPropertyValue(
         property: KMutableProperty1<T, *>,
         instance: T,
@@ -334,15 +357,11 @@ public class Parser(
         val converted: Any = when (kind) {
             InputKind.STRING -> raw as? String ?: return ParseError.InvalidType(name, "String", actual)
             InputKind.INTEGER -> {
-                val integer = when (raw) {
-                    is Byte, is Short, is Int, is Long -> (raw as Number).toLong()
-                    else -> return ParseError.InvalidType(name, "Int", actual)
-                }
-                if (integer !in Int.MIN_VALUE..Int.MAX_VALUE) return ParseError.InvalidType(name, "Int", actual)
+                val integer = exactInt(raw) ?: return ParseError.InvalidType(name, "Int", actual)
                 if (minimum != null && integer < minimum || maximum != null && integer > maximum) {
                     return ParseError.ValidationFailed(name, "Value must be within the declared range.")
                 }
-                integer.toInt()
+                integer
             }
             InputKind.NUMBER -> {
                 val number = (raw as? Number)?.toDouble()
