@@ -22,6 +22,7 @@ import com.joelromanpr.commandline.ktx.annotations.Option
 import com.joelromanpr.commandline.ktx.annotations.Range
 import com.joelromanpr.commandline.ktx.annotations.Value
 import com.joelromanpr.commandline.ktx.core.ParserResult
+import kotlin.system.exitProcess
 
 sealed interface TextCommand {
     @Application("Count", version = DEMO_VERSION, description = "Count words or lines in a string.")
@@ -53,13 +54,22 @@ private val commands = CommandTree<TextCommand>(
 )
 
 fun main(args: Array<String>) {
-    if (args.isEmpty() || args.last() == "--help" && "--" !in args) {
+    if (args.isEmpty() || args.last() in listOf("-h", "--help") && "--" !in args) {
         val path = args.dropLast(1).joinToString(" ")
-        print(runCatching { commands.generateHelpText(path) }.getOrElse { commands.generateHelpText() })
+        try {
+            print(commands.generateHelpText(path))
+        } catch (_: IllegalArgumentException) {
+            System.err.println("Unknown command. Try text-tools --help")
+            exitProcess(2)
+        }
         return
     }
     when (val result = commands.parseArguments(args)) {
-        is ParserResult.NotParsed -> result.errors.forEach { System.err.println(it.message) }
+        is ParserResult.NotParsed -> {
+            result.errors.forEach { System.err.println(it.message) }
+            System.err.println("Try text-tools --help")
+            exitProcess(2)
+        }
         is ParserResult.Parsed -> when (val request = result.value.value) {
             is TextCommand.Count -> println(when (request.unit) {
                 UnitOfText.WORDS -> Regex("\\S+").findAll(request.text).count()

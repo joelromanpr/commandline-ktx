@@ -17,177 +17,51 @@ package com.joelromanpr.commandline.ktx.demo
 
 import com.joelromanpr.commandline.ktx.Parser
 import com.joelromanpr.commandline.ktx.annotations.Application
-import com.joelromanpr.commandline.ktx.annotations.ConfigFile
-import com.joelromanpr.commandline.ktx.annotations.EnvVar
 import com.joelromanpr.commandline.ktx.annotations.Option
-import com.joelromanpr.commandline.ktx.annotations.OptionGroup
 import com.joelromanpr.commandline.ktx.annotations.Range
-import com.joelromanpr.commandline.ktx.annotations.Value
 import com.joelromanpr.commandline.ktx.core.ParserResult
-import java.io.File
-import java.net.URL
+import kotlin.system.exitProcess
 
 internal const val DEMO_VERSION = "2.2.0"
 
 enum class GreetingCase { ORIGINAL, UPPER, LOWER }
 
-@Application(
-    name = "Enhanced Demo",
-    version = DEMO_VERSION,
-    description = "A demo showcasing the power of commandline-ktx."
-)
-@ConfigFile("config.properties")
-@OptionGroup(name = "input-source", required = true, helpText = "One of --text, --uri, or an input file must be provided.")
-data class Options(
-    @Option(
-        shortName = 'v',
-        longName = "verbose",
-        helpText = "Enable verbose output to see detailed logs."
-    )
-    var verbose: Boolean = false,
-
-    @Option(
-        shortName = 'n',
-        longName = "name",
-        helpText = "The name to use in the greeting."
-    )
-    @EnvVar("DEMO_NAME")
-    var name: String = "Guest",
-
-    @Option(
-        shortName = 'c',
-        longName = "count",
-        helpText = "The number of times to repeat the greeting.",
-        default = "5" // Demonstrate default value from annotation
-    )
-    @Range(min = 1, max = 100)
-    var count: Int = 1,
-
-    @Option(
-        longName = "case",
-        helpText = "Set the letter case of the greeting and name.",
-        default = "ORIGINAL"
-    )
-    var greetingCase: GreetingCase = GreetingCase.ORIGINAL,
-
-    @Option(
-        longName = "uri",
-        helpText = "A URL to fetch the greeting text from.",
-        group = "input-source"
-    )
-    var uri: Uri? = null,
-
-    @Option(
-        longName = "text",
-        helpText = "A custom greeting text to display.",
-        group = "input-source"
-    )
-    var text: String? = null,
-
-    @Value(
-        index = 0,
-        helpText = "An input file to read the greeting from.",
-        group = "input-source"
-    )
-    var inputFile: String? = null,
-
-    @Value(
-        index = 1,
-        required = false,
-        helpText = "The output file to write the result to."
-    )
-    var outputFile: String = ""
-)
+@Application("demo", version = DEMO_VERSION, description = "Make a greeting for the terminal or an agent.")
+data class Greet(
+    @Option(shortName = 'n', longName = "name", helpText = "Who to greet.") val name: String,
+    @Option(longName = "text", default = "Hello", helpText = "Opening word.") val text: String,
+    @Option(longName = "case", default = "ORIGINAL", helpText = "Letter case.") val letterCase: GreetingCase,
+    @Option(shortName = 'c', longName = "count", default = "1", helpText = "Number of greetings.")
+    @Range(min = 1, max = 5) val count: Int
+) {
+    fun messages(): List<String> {
+        val greeting = "$text, $name!"
+        val message = when (letterCase) {
+            GreetingCase.ORIGINAL -> greeting
+            GreetingCase.UPPER -> greeting.uppercase()
+            GreetingCase.LOWER -> greeting.lowercase()
+        }
+        return List(count) { message }
+    }
+}
 
 fun main(args: Array<String>) {
-    println("=".repeat(50))
-    println("🚀 Welcome to the CommandLine-KTX Demo 🚀")
-    println("=".repeat(50) + "\n")
-
-    val parser = Parser(mapOf(Uri::class to UriConverter()))
-
-    if (args.contains("--help") || args.contains("-h")) {
-        println(parser.generateHelpText<Options>())
-        return
-    }
-
-    when (val result = parser.parseArguments<Options>(args)) {
-        is ParserResult.Parsed -> {
-            val options = result.value
-            println("✅ Arguments parsed successfully!")
-            println("━".repeat(50))
-            println("Configuration:")
-            println("  • Verbose: ${if (options.verbose) "Enabled" else "Disabled"}")
-            println("  • Name: ${options.name}")
-            println("  • Repetitions: ${options.count}")
-            options.uri?.let { println("  • URI: ${it.scheme}://${it.host}:${it.port}") }
-            options.text?.let { println("  • Text: $it") }
-            options.inputFile?.let { println("  • Input File: $it") }
-            println("  • Output File: ${options.outputFile.ifEmpty { "[Printing to Console]" }}")
-            println("━".repeat(50))
-
-            // Determine the greeting message based on a clear precedence
-            val greeting = options.text ?: run {
-                try {
-                    options.uri?.let {
-                        println("ℹ️ Fetching greeting from ${it.scheme}://${it.host}:${it.port}...")
-                        URL("${it.scheme}://${it.host}:${it.port}").readText().trim()
-                    } ?: options.inputFile?.let {
-                        File(it).readText().trim()
-                    }
-                } catch (e: Exception) {
-                    println("⚠️  Could not read from input source: ${e.message}")
-                    null
-                }
-            }
-
-            val message = "${greeting ?: "Hello"}, ${options.name}!"
-            val line = when (options.greetingCase) {
-                GreetingCase.ORIGINAL -> message
-                GreetingCase.UPPER -> message.uppercase()
-                GreetingCase.LOWER -> message.lowercase()
-            }
-            val content = buildString {
-                if (options.verbose) {
-                    appendLine("🔊 Verbose Mode: Detailed log enabled.")
-                    repeat(options.count) { i ->
-                        appendLine("  [${i + 1}/${options.count}] $line")
-                    }
-                } else {
-                    appendLine("👋 $line")
-                    if (options.count > 1) {
-                        appendLine("   (Action will be performed ${options.count} times)")
-                    }
-                }
-            }
-
-            if (options.outputFile.isNotEmpty()) {
-                try {
-                    val outputFile = File(options.outputFile)
-                    // Ensure parent directories exist before writing the file
-                    outputFile.parentFile?.mkdirs()
-                    outputFile.writeText(content)
-                    println("✅ Successfully wrote output to '${options.outputFile}'")
-                } catch (e: Exception) {
-                    println("❌ Failed to write to output file '${options.outputFile}': ${e.message}")
-                }
-            } else {
-                println(content)
-            }
-            println("\n" + "=".repeat(50))
-            println("✨ Demo Finished Successfully ✨")
-            println("=".repeat(50))
+    when {
+        args.isEmpty() || args.takeWhile { it != "--" }.any { it == "--help" || it == "-h" } -> {
+            println(Parser.Default.generateHelpText<Greet>())
+            println("Try it")
+            println("  demo --name Ada --count 2")
+            println("  demo agent describe")
+            println("""  echo '{"name":"Ada"}' | demo agent call""")
         }
-        is ParserResult.NotParsed -> {
-            println("❌ Failed to parse arguments:\n")
-            result.errors.forEach { error ->
-                println("  • ${error.message}")
+        args.first() == "agent" -> runAgent(args.drop(1))
+        else -> when (val result = Parser.Default.parseArguments<Greet>(args)) {
+            is ParserResult.Parsed -> result.value.messages().forEach(::println)
+            is ParserResult.NotParsed -> {
+                result.errors.forEach { System.err.println(it.message) }
+                System.err.println("Try demo --help")
+                exitProcess(2)
             }
-            println("\n" + "━".repeat(50))
-            println(parser.generateHelpText<Options>())
-            println("\n" + "=".repeat(50))
-            println("Demo Finished with Errors")
-            println("=".repeat(50))
         }
     }
 }

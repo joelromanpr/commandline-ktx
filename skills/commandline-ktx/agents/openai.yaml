@@ -1,0 +1,4 @@
+interface:
+  display_name: "commandline-ktx"
+  short_description: "Build Kotlin CLIs and validate agent tool calls"
+  default_prompt: "Use $commandline-ktx to expose a Kotlin command as a CLI and a validated tool for my agent."
