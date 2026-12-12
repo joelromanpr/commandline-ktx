@@ -30,7 +30,7 @@ tasks.check {
     dependsOn("checkLegacyAbi")
 }
 
-version = "2.2.0-SNAPSHOT"
+version = "2.2.0"
 mavenPublishing {
     coordinates(
         groupId = "io.github.joelromanpr",

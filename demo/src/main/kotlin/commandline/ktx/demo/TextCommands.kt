@@ -24,20 +24,20 @@ import com.joelromanpr.commandline.ktx.annotations.Value
 import com.joelromanpr.commandline.ktx.core.ParserResult
 
 sealed interface TextCommand {
-    @Application("Count", description = "Count words or lines in a string.")
+    @Application("Count", version = DEMO_VERSION, description = "Count words or lines in a string.")
     data class Count(
         @Value(index = 0, helpText = "Text to measure.") val text: String,
         @Option(longName = "unit", shortName = 'u', default = "WORDS") val unit: UnitOfText
     ) : TextCommand
 
-    @Application("Repeat", description = "Print a string several times.")
+    @Application("Repeat", version = DEMO_VERSION, description = "Print a string several times.")
     data class Repeat(
         @Value(index = 0) val text: String,
         @Option(longName = "times", shortName = 'n', default = "2")
         @Range(min = 1, max = 10) val times: Int
     ) : TextCommand
 
-    @Application("Completion", description = "Print the completion script for a shell.")
+    @Application("Completion", version = DEMO_VERSION, description = "Print the completion script for a shell.")
     data class Completion(@Value(index = 0) val shell: Shell) : TextCommand
 }
 

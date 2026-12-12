@@ -25,7 +25,7 @@ Add the published core library to a Java 17 project:
 
 ```kotlin
 dependencies {
-    implementation("io.github.joelromanpr:commandline-ktx:2.1.0")
+    implementation("io.github.joelromanpr:commandline-ktx:2.2.0")
 }
 ```
 
@@ -35,7 +35,7 @@ Maven:
 <dependency>
     <groupId>io.github.joelromanpr</groupId>
     <artifactId>commandline-ktx</artifactId>
-    <version>2.1.0</version>
+    <version>2.2.0</version>
 </dependency>
 ```
 
@@ -90,7 +90,7 @@ For an existing MCP host, add the optional bridge and create a tool descriptor f
 
 ```kotlin
 dependencies {
-    implementation("io.github.joelromanpr:commandline-ktx-mcp-bridge:2.1.0")
+    implementation("io.github.joelromanpr:commandline-ktx-mcp-bridge:2.2.0")
 }
 ```
 
@@ -118,7 +118,7 @@ For stricter configuration checks use `@ConfigFile("import.properties", strict =
 
 ## Nested commands and immutable inputs
 
-In the development checkout, Kotlin data classes can declare annotated `val` parameters. The class and its primary constructor must be publicly accessible on the JVM. A parameter without a Kotlin default or annotation default needs a value. The parser validates the inputs before calling the primary constructor.
+Kotlin data classes can declare annotated `val` parameters. The class and its primary constructor must be publicly accessible on the JVM. A parameter without a Kotlin default or annotation default needs a value. The parser validates the inputs before calling the primary constructor.
 
 ```kotlin
 import com.joelromanpr.commandline.ktx.CommandTree
@@ -152,6 +152,7 @@ Read the [command and completion guide](docs/COMMANDS.md) for Bash, Zsh and Fish
 
 - [Benchmark and compatibility checks](benchmarks/README.md) explain how to run JMH and compare public API signatures.
 - [Project map](docs/PROJECT_MAP.md): supported inputs, config and environment precedence, converters, groups, schemas, and current limits.
+- [Version 2.2.0 release notes](docs/releases/v2.2.0.md) cover immutable inputs, subcommands, shell completion and structured responses.
 - [Version 2.1.0 release notes](docs/releases/v2.1.0.md) cover new inputs, configuration and parsing fixes.
 - [Version 2.0.0 release notes](docs/releases/v2.0.0.md): changes and the required `@OptionGroup` migration from 1.0.0.
 - [Contributing](CONTRIBUTING.md): local checks, pull requests, and the maintainer release path.
