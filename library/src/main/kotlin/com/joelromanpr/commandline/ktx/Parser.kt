@@ -143,13 +143,18 @@ public class Parser(
             attemptedOptions.add(property.name)
             val value = when {
                 attachedValue != null -> attachedValue
-                property.returnType.classifier == Boolean::class -> "true"
+                property.returnType.classifier == Boolean::class && !hasConverter(Boolean::class) -> "true"
                 else -> {
                     val next = args.getOrNull(i + 1)
                     if (next == null || next == "--" ||
                         (next.startsWith("-") && next != "-" && !isNegativeNumberFor(property, next))
                     ) {
                         errors.add(ParseError.MissingValue(optionToken).atToken(optionTokenIndex))
+                        if (option.sensitive && next != null && next != "--" && next.substringBefore('=') !in optionMap) {
+                            // Reject an ambiguous token without echoing a possible secret as an unknown flag.
+                            errors.add(ParseError.UnknownOption("<redacted>").atToken(i + 1))
+                            i++
+                        }
                         i++
                         continue
                     }
@@ -398,7 +403,8 @@ public class Parser(
     private fun <T : Any> isNegativeNumberFor(property: KMutableProperty1<T, *>, value: String): Boolean {
         if (!value.startsWith("-") || value.length == 1) return false
         return when (property.returnType.classifier) {
-            Int::class -> value.toIntOrNull() != null
+            // Keep overflowing integers with their input so conversion can report INVALID_TYPE.
+            Int::class -> (1 until value.length).all { value[it].isDigit() }
             Double::class -> value.toDoubleOrNull() != null
             else -> false
         }
