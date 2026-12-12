@@ -18,8 +18,8 @@ package com.joelromanpr.commandline.ktx.annotations
 /**
  * Annotation to define a command-line option (flag or named argument).
  *
- * This annotation is applied to `var` properties within a data class that represents
- * the command-line arguments.
+ * Use a mutable property or a primary constructor property in a data class.
+ * Constructor parameters without Kotlin defaults require a value.
  */
 @Target(AnnotationTarget.PROPERTY)
 @Retention(AnnotationRetention.RUNTIME)

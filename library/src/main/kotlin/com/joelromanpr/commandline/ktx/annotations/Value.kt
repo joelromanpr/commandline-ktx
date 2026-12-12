@@ -18,8 +18,8 @@ package com.joelromanpr.commandline.ktx.annotations
 /**
  * Annotation to define a positional command-line argument.
  *
- * This annotation is applied to `var` properties within a data class that represents
- * the command-line arguments. Positional arguments are identified by their `index`.
+ * Use a mutable property or a primary constructor property in a data class.
+ * Constructor parameters without Kotlin defaults require a value. Positional arguments are identified by their `index`.
  */
 @Target(AnnotationTarget.PROPERTY)
 @Retention(AnnotationRetention.RUNTIME)
