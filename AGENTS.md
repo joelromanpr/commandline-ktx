@@ -1,5 +1,7 @@
 # Agent guide
 
+To use commandline-ktx in another project or call the local demo, start with the [agent skill](skills/commandline-ktx/SKILL.md). The instructions below cover changes to this repository.
+
 ## Purpose and layout
 
 `commandline-ktx` is a Kotlin/JVM 17 library for mapping command-line arguments to annotated mutable properties or Kotlin data class constructor parameters through reflection. It returns `ParserResult` values instead of exiting the process. The published artifacts are `io.github.joelromanpr:commandline-ktx` and the optional `io.github.joelromanpr:commandline-ktx-mcp-bridge`.
@@ -7,9 +9,9 @@
 - `library/src/main/kotlin/com/joelromanpr/commandline/ktx/`: public parser, annotations, converters, and result/error types. `Parser.kt` handles scanning, defaults and validation. `CommandValues.kt` constructs each result. `CommandTree.kt`, `Completion.kt` and `HelpText.kt` handle routing and discovery.
 - `library/src/test/kotlin/commandline/ktx/ParserTest.kt`: parser behavior tests.
 - `mcp-bridge/`: optional published MCP descriptor and validation bridge; it has no MCP SDK or server runtime dependency.
-- `demo/`: greeting and nested command examples. This module is unpublished.
+- `demo/`: CLI and JSON calls share `Greet`. See the [demo guide](demo/README.md) for the local launcher and nested text commands. This module is unpublished.
 - `benchmarks/`: unpublished Java 17 JMH benchmarks. See `benchmarks/README.md` for performance runs and the public API check workflow.
-- `docs/PROJECT_MAP.md`: architecture, verified limitations, and candidate improvements. `CommandSpec.kt` is the validated command description for structured input and JSON Schema export.
+- `docs/PROJECT_MAP.md`: parser reference, input precedence and source map. `CommandSpec.kt` is the validated command description for structured input and JSON Schema export.
 - `CONTRIBUTING.md`: the branch, pull request, and release path for everyone.
 
 ## Working in this repository
