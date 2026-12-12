@@ -28,7 +28,7 @@ Source precedence applies to the whole exclusive group. A configured member disp
 
 Use `--token=-value` when a sensitive string starts with a dash. A separate unrecognized flag after a sensitive option is rejected and masked. A custom Boolean converter expects an explicit string, either `--flag yes` or `--flag=yes`.
 
-## Input types in the development version
+## Input types
 
 | Kotlin input | Structured value and schema | CLI behavior |
 | --- | --- | --- |

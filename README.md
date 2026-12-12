@@ -25,7 +25,7 @@ Add the published core library to a Java 17 project:
 
 ```kotlin
 dependencies {
-    implementation("io.github.joelromanpr:commandline-ktx:2.0.0")
+    implementation("io.github.joelromanpr:commandline-ktx:2.1.0")
 }
 ```
 
@@ -35,7 +35,7 @@ Maven:
 <dependency>
     <groupId>io.github.joelromanpr</groupId>
     <artifactId>commandline-ktx</artifactId>
-    <version>2.0.0</version>
+    <version>2.1.0</version>
 </dependency>
 ```
 
@@ -70,7 +70,7 @@ fun main(args: Array<String>) {
 }
 ```
 
-For example, pass `--source readings.csv --batch-size 50`. The example prints the validated inputs. Your code performs the import. The published 2.0.0 library accepts `String`, `Int`, `Double`, `Boolean` and `List<String>`.
+For example, pass `--source readings.csv --batch-size 50`. The example prints the validated inputs. Your code performs the import. Supported inputs include `String`, `Boolean`, `List<String>`, enums, `Int`, `Long`, `Float`, `Double` and `java.math.BigDecimal`.
 
 ## Reuse the inputs for a tool or job
 
@@ -90,7 +90,7 @@ For an existing MCP host, add the optional bridge and create a tool descriptor f
 
 ```kotlin
 dependencies {
-    implementation("io.github.joelromanpr:commandline-ktx-mcp-bridge:2.0.0")
+    implementation("io.github.joelromanpr:commandline-ktx-mcp-bridge:2.1.0")
 }
 ```
 
@@ -103,9 +103,9 @@ val descriptor = tool.descriptor()
 
 The bridge validates calls before your handler runs. It does not include an MCP server, transport, or authorization. See the [bridge example](mcp-bridge/README.md) for invocation and errors.
 
-## Try the development version
+## Try enum choices and strict configuration
 
-The source checkout adds native enums, `Long`, `Float` and `java.math.BigDecimal`. These additions are pending release. To try the enum example from this repository, run
+From the repository root, run the demo with help and then select an enum value.
 
 ```bash
 ./gradlew :demo:run --args='--help'
@@ -114,11 +114,12 @@ The source checkout adds native enums, `Long`, `Float` and `java.math.BigDecimal
 
 The second command prints `HELLO, ADA!`. The demo declares `ORIGINAL`, `UPPER` and `LOWER` once in [GreetingCase](demo/src/main/kotlin/commandline/ktx/demo/Demo.kt). The CLI and structured calls use the exact names. Help and JSON Schema list the same three choices.
 
-For stricter configuration checks use `@ConfigFile("import.properties", strict = true)`. The parser reports malformed lines, unknown keys and repeated keys by line number. For custom types, [SchemaAwareTypeConverter](mcp-bridge/README.md#custom-inputs-in-the-development-version) can supply the string schema alongside conversion logic.
+For stricter configuration checks use `@ConfigFile("import.properties", strict = true)`. The parser reports malformed lines, unknown keys and repeated keys by line number. For custom types, [SchemaAwareTypeConverter](mcp-bridge/README.md#custom-inputs) can supply the string schema alongside conversion logic.
 
 ## Learn more
 
 - [Project map](docs/PROJECT_MAP.md): supported inputs, config and environment precedence, converters, groups, schemas, and current limits.
+- [Version 2.1.0 release notes](docs/releases/v2.1.0.md) cover new inputs, configuration and parsing fixes.
 - [Version 2.0.0 release notes](docs/releases/v2.0.0.md): changes and the required `@OptionGroup` migration from 1.0.0.
 - [Contributing](CONTRIBUTING.md): local checks, pull requests, and the maintainer release path.
 

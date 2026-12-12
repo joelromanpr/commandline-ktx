@@ -27,11 +27,11 @@ when (result) {
 }
 ```
 
-Your MCP host serializes the descriptor and result fields using its own SDK. It also owns authorization, rate limits, confirmation for side effects, and output serialization. Invalid arguments return stable error codes and field names without echoing supplied values. A custom converter requires a matching JSON Schema through `mcpTool(customTypeSchemas = ...)`.
+Your MCP host serializes the descriptor and result fields using its own SDK. It also owns authorization, rate limits, confirmation for side effects, and output serialization. Invalid arguments return stable error codes and field names without echoing supplied values. Supply a string schema through the converter or `mcpTool(customTypeSchemas = ...)`.
 
 Register the converter on the parser before creating a tool. The parser copies the registration map at construction. Tool creation rejects a missing converter for any custom option or positional input, even when a schema is supplied. Standalone schema export remains available without a converter. Recompile callers of the inline `mcpTool` function to pick up the registration check.
 
-## Custom inputs in the development version
+## Custom inputs
 
 `SchemaAwareTypeConverter` lets a converter supply its own schema. This example uses the same SKU pattern in the tool descriptor and the validation code.
 
