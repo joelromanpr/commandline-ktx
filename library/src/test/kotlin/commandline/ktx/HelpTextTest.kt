@@ -107,6 +107,17 @@ class HelpTextTest {
     }
 
     @Test
+    fun `a group with an annotation fallback can be omitted`() {
+        @OptionGroup("source", required = true)
+        class Inputs {
+            @Option(longName = "text", default = "hello", group = "source") var text: String? = null
+            @Option(longName = "file", group = "source") var file: String? = null
+        }
+        assertEquals("hello", Parser.Default.parseArguments<Inputs>(emptyArray()).getOrThrow().text)
+        assertContains(Parser.Default.generateHelpText<Inputs>(), "source (optional, default: --text)")
+    }
+
+    @Test
     fun `help for an empty command includes no empty sections`() {
         class Empty
         assertEquals("Usage: app\n", Parser.Default.generateHelpText<Empty>())

@@ -62,13 +62,19 @@ internal fun formatHelp(spec: CommandSpec<*>): String = buildString {
     if (spec.groups.isNotEmpty()) {
         appendLine("\nOption Groups:")
         for (group in spec.groups) {
-            val members = spec.options.filter { it.group == group.name }.map { option ->
-                option.longName?.let { "--$it" } ?: "-${option.shortName}"
-            } + spec.positionals.filter { it.group == group.name }.map { "<arg${it.index}>" }
-            val rule = if (group.required) "required" else "optional"
+            val options = spec.options.filter { it.group == group.name }
+            val positionals = spec.positionals.filter { it.group == group.name }
+            val members = options.map { it.flagName() } + positionals.map { "<arg${it.index}>" }
+            val fallback = options.firstOrNull { it.defaultValue != null }
+            val rule = when {
+                options.any { it.required && it.defaultValue == null } || positionals.any { it.required } -> "required"
+                fallback != null -> "optional, default: ${fallback.flagName()}"
+                group.required -> "required"
+                else -> "optional"
+            }
             appendLine("  ${group.name} ($rule): ${members.joinToString(", ")}")
-            val description = group.description.ifBlank { "Only one input can be used at a time." }
-            appendLine("    $description")
+            if (group.description.isNotBlank()) appendLine("    ${group.description}")
+            appendLine("    Only one input can be used at a time.")
         }
     }
 
@@ -83,6 +89,8 @@ internal fun formatHelp(spec: CommandSpec<*>): String = buildString {
         })
     }
 }
+
+private fun OptionSpec.flagName(): String = longName?.let { "--$it" } ?: "-$shortName"
 
 private fun typeLabel(kind: InputKind, type: KClass<*>): String =
     if (kind == InputKind.STRING_LIST) "String[]" else type.simpleName ?: "value"

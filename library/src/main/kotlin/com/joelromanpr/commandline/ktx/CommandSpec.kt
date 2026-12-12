@@ -377,8 +377,8 @@ public class CommandSpec<T : Any> private constructor(
                 schema["maximum"] = maximum ?: Int.MAX_VALUE
             }
             kind == InputKind.NUMBER && kotlinType == Float::class -> {
-                schema["minimum"] = -Float.MAX_VALUE.toDouble()
-                schema["maximum"] = Float.MAX_VALUE.toDouble()
+                schema["minimum"] = -floatLimit.toDouble()
+                schema["maximum"] = floatLimit.toDouble()
             }
         }
         return schema
@@ -395,6 +395,9 @@ private fun freeze(value: Any?): Any? = when (value) {
         value.forEach { (key, item) -> copy[key as String] = freeze(item) }
         Collections.unmodifiableMap(copy)
     }
-    is List<*> -> Collections.unmodifiableList(value.map(::freeze))
-    else -> value
+    is Collection<*> -> Collections.unmodifiableList(value.map(::freeze))
+    else -> if (value != null && value.javaClass.isArray) {
+        val size = java.lang.reflect.Array.getLength(value)
+        Collections.unmodifiableList(List(size) { freeze(java.lang.reflect.Array.get(value, it)) })
+    } else value
 }

@@ -97,7 +97,9 @@ class NumericInputsTest {
 
     @Test
     fun `float limits apply before rounding on both paths`() {
-        val bound = Float.MAX_VALUE.toDouble()
+        val bound = Float.MAX_VALUE.toString().toDouble()
+        val roundTrip = Parser.Default.parseArguments<Numbers>(arrayOf("--ratio", Float.MAX_VALUE.toString()))
+        assertEquals(Float.MAX_VALUE, roundTrip.getOrThrow().ratio)
         for (n in listOf(bound, -bound)) {
             val input = Parser.Default.parseStructured<Numbers>(mapOf("ratio" to n))
             assertEquals(n.toFloat(), input.getOrThrow().ratio)
@@ -157,8 +159,8 @@ class NumericInputsTest {
             assertEquals(Long.MAX_VALUE, count["maximum"])
             val ratio = assertIs<Map<*, *>>(fields["ratio"])
             assertEquals("number", ratio["type"])
-            assertEquals(-Float.MAX_VALUE.toDouble(), ratio["minimum"])
-            assertEquals(Float.MAX_VALUE.toDouble(), ratio["maximum"])
+            assertEquals(-Float.MAX_VALUE.toString().toDouble(), ratio["minimum"])
+            assertEquals(Float.MAX_VALUE.toString().toDouble(), ratio["maximum"])
             val amount = assertIs<Map<*, *>>(fields["amount"])
             assertEquals("number", amount["type"])
             assertFalse("minimum" in amount)

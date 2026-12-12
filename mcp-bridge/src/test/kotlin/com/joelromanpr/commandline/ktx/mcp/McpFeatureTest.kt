@@ -70,7 +70,7 @@ class McpFeatureTest {
         assertEquals("integer", field("quantity")["type"])
         assertEquals(Long.MAX_VALUE, field("quantity")["maximum"])
         assertEquals("number", field("discount")["type"])
-        assertEquals(Float.MAX_VALUE.toDouble(), field("discount")["maximum"])
+        assertEquals(Float.MAX_VALUE.toString().toDouble(), field("discount")["maximum"])
         assertEquals("number", field("unit-price")["type"])
 
         val result = tool.invoke(arguments) { it }

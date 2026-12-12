@@ -80,14 +80,17 @@ class EnumAndConverterTest {
     @Test
     fun `custom conversion replaces built-in choices and snapshots the nested schema`() {
         val choices = mutableListOf("table")
-        val schema = mutableMapOf<String, Any?>("type" to "string", "enum" to choices)
+        val examples = arrayOf("table")
+        val schema = mutableMapOf<String, Any?>("type" to "string", "enum" to choices, "examples" to examples)
         val parser = Parser(mapOf(Kind::class to FormatConverter(schema)))
         schema.clear()
         choices.clear()
+        examples[0] = "changed"
         val spec = parser.describe<CustomInput>()
         assertNull(spec.options.single().enumNames)
         val fields = assertIs<Map<*, *>>(spec.toJsonSchema()["properties"])
         assertEquals(listOf("table"), assertIs<Map<*, *>>(fields["format"])["enum"])
+        assertEquals(listOf("table"), assertIs<Map<*, *>>(fields["format"])["examples"])
         assertEquals(Kind.CSV, parser.parseArguments<CustomInput>(arrayOf("--format=table")).getOrThrow().format)
         assertEquals(Kind.CSV, parser.parseStructured<CustomInput>(mapOf("format" to "table")).getOrThrow().format)
         assertTrue(parser.parseStructured<CustomInput>(mapOf("format" to "CSV")).isFailure())

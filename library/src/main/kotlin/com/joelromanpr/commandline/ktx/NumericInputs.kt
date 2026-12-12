@@ -45,12 +45,13 @@ internal fun decimalNumber(raw: Any): BigDecimal? = when (raw) {
     else -> null
 }
 
-private val floatLimit = BigDecimal.valueOf(Float.MAX_VALUE.toDouble())
+// Use the shortest round-tripping decimal so Float.MAX_VALUE.toString() is valid input.
+internal val floatLimit: BigDecimal = Float.MAX_VALUE.toString().toBigDecimal()
 
 /** Check the advertised bounds before narrowing, since overflow may round to Float.MAX_VALUE. */
 internal fun finiteFloat(raw: Any): Float? = when (raw) {
     is Float -> raw.takeIf { it.isFinite() }
-    is Double -> raw.takeIf { kotlin.math.abs(it) <= Float.MAX_VALUE.toDouble() }?.toFloat()
+    is Double -> raw.takeIf { kotlin.math.abs(it) <= floatLimit.toDouble() }?.toFloat()
     else -> decimalNumber(raw)?.takeIf { it.abs() <= floatLimit }?.toFloat()
 }
 
