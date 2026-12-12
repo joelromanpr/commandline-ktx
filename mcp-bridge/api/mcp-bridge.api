@@ -42,6 +42,15 @@ public final class com/joelromanpr/commandline/ktx/mcp/McpInvocationResult$Succe
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/joelromanpr/commandline/ktx/mcp/McpStructuredTool {
+	public final fun descriptor ()Ljava/util/Map;
+	public final fun invoke (Ljava/util/Map;Lkotlin/jvm/functions/Function1;)Ljava/util/Map;
+}
+
+public final class com/joelromanpr/commandline/ktx/mcp/McpStructuredToolKt {
+	public static final fun withOutputSchema (Lcom/joelromanpr/commandline/ktx/mcp/McpToolBridge;Lkotlin/reflect/KClass;)Lcom/joelromanpr/commandline/ktx/mcp/McpStructuredTool;
+}
+
 public final class com/joelromanpr/commandline/ktx/mcp/McpToolBridge {
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Lkotlin/jvm/functions/Function1;)V
 	public final fun descriptor ()Ljava/util/Map;

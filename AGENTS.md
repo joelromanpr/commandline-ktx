@@ -2,12 +2,13 @@
 
 ## Purpose and layout
 
-`commandline-ktx` is a Kotlin/JVM 17 library for mapping command-line arguments to mutable Kotlin properties through runtime annotations and reflection. It returns `ParserResult` values instead of exiting the process. The published artifacts are `io.github.joelromanpr:commandline-ktx` and the optional `io.github.joelromanpr:commandline-ktx-mcp-bridge`.
+`commandline-ktx` is a Kotlin/JVM 17 library for mapping command-line arguments to annotated mutable properties or Kotlin data class constructor parameters through reflection. It returns `ParserResult` values instead of exiting the process. The published artifacts are `io.github.joelromanpr:commandline-ktx` and the optional `io.github.joelromanpr:commandline-ktx-mcp-bridge`.
 
-- `library/src/main/kotlin/com/joelromanpr/commandline/ktx/`: public parser, annotations, converter interface, and result/error types. `Parser.kt` owns token scanning, defaults, validation, and help text.
+- `library/src/main/kotlin/com/joelromanpr/commandline/ktx/`: public parser, annotations, converters, and result/error types. `Parser.kt` handles scanning, defaults and validation. `CommandValues.kt` constructs each result. `CommandTree.kt`, `Completion.kt` and `HelpText.kt` handle routing and discovery.
 - `library/src/test/kotlin/commandline/ktx/ParserTest.kt`: parser behavior tests.
 - `mcp-bridge/`: optional published MCP descriptor and validation bridge; it has no MCP SDK or server runtime dependency.
-- `demo/`: sample application; it is not published.
+- `demo/`: greeting and nested command examples. This module is unpublished.
+- `benchmarks/`: unpublished Java 17 JMH benchmarks. See `benchmarks/README.md` for performance runs and the public API check workflow.
 - `docs/PROJECT_MAP.md`: architecture, verified limitations, and candidate improvements. `CommandSpec.kt` is the validated command description for structured input and JSON Schema export.
 - `CONTRIBUTING.md`: the branch, pull request, and release path for everyone.
 
@@ -23,7 +24,7 @@
 
 - Kotlin code uses four-space indentation, the existing MIT source header, and `kotlin.code.style=official`. Follow neighboring naming and KDoc conventions.
 - Root Gradle configuration pins Kotlin 2.2.20 and Spotless 8.0.0; the wrapper is Gradle 8.14. Java 17 is the configured toolchain.
-- Run `./gradlew spotlessCheck build` before a pull request. `./scripts/prepare_for_pr.sh --check -y` is a check-only Spotless shortcut. The script's default mode applies formatting and changes files.
+- Run `./gradlew spotlessCheck build` before a pull request. The build includes the published modules’ Kotlin ABI checks. Review intentional API changes before updating signature files. `./scripts/prepare_for_pr.sh --check -y` is a check-only Spotless shortcut. The script's default mode applies formatting and changes files.
 - If behavior changes, test the observable `ParserResult` or generated help text, including invalid input and precedence. Avoid tests that only restate the implementation.
 
 ## Known boundaries
