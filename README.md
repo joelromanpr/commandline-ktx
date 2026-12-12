@@ -3,7 +3,7 @@
 [![Build Status](https://img.shields.io/github/actions/workflow/status/joelromanpr/commandline-ktx/verify.yml?branch=main)](https://github.com/joelromanpr/commandline-ktx/actions/workflows/verify.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.joelromanpr/commandline-ktx.svg)](https://search.maven.org/artifact/io.github.joelromanpr/commandline-ktx)
 
-A small **Kotlin/JVM 17** library for defining command inputs. Annotate mutable properties once, then parse terminal arguments or typed maps from jobs and AI tools. The parser returns values or errors without exiting your application.
+A small **Kotlin/JVM 17** library for defining command inputs. Annotate command inputs once, then parse terminal arguments or typed maps from jobs and AI tools. The parser returns values or errors without exiting your application.
 
 ## What can you build?
 
@@ -41,7 +41,7 @@ Maven:
 
 ## Your first command
 
-Define mutable properties, parse arguments, and handle the result in your application:
+Define properties, parse arguments and handle the result in your application.
 
 ```kotlin
 import com.joelromanpr.commandline.ktx.Parser
@@ -116,8 +116,41 @@ The second command prints `HELLO, ADA!`. The demo declares `ORIGINAL`, `UPPER` a
 
 For stricter configuration checks use `@ConfigFile("import.properties", strict = true)`. The parser reports malformed lines, unknown keys and repeated keys by line number. For custom types, [SchemaAwareTypeConverter](mcp-bridge/README.md#custom-inputs) can supply the string schema alongside conversion logic.
 
+## Nested commands and immutable inputs
+
+In the development checkout, Kotlin data classes can declare annotated `val` parameters. The class and its primary constructor must be publicly accessible on the JVM. A parameter without a Kotlin default or annotation default needs a value. The parser validates the inputs before calling the primary constructor.
+
+```kotlin
+import com.joelromanpr.commandline.ktx.CommandTree
+import com.joelromanpr.commandline.ktx.Shell
+import com.joelromanpr.commandline.ktx.annotations.Option
+
+data class CreateUser(@Option(longName = "name") val name: String)
+data class ListUsers(@Option(longName = "limit") val limit: Int = 20)
+
+val desk = CommandTree("desk", mapOf(
+    "users create" to CreateUser::class,
+    "users list" to ListUsers::class
+))
+
+val cli = desk.parseArguments(arrayOf("users", "create", "--name", "Ada"))
+val job = desk.parseStructured("users create", mapOf("name" to "Ada"))
+val script = desk.generateCompletionScript(Shell.BASH)
+```
+
+Try the [text demo](demo/src/main/kotlin/commandline/ktx/demo/TextCommands.kt) from a checkout.
+
+```bash
+./gradlew -q :demo:textTools --args='text count --unit WORDS "hello from Kotlin"'
+./gradlew -q :demo:textTools --args='text repeat --help'
+./gradlew -q :demo:textTools --args='completion ZSH'
+```
+
+Read the [command and completion guide](docs/COMMANDS.md) for Bash, Zsh and Fish. For MCP, [optional structured results](mcp-bridge/README.md#optional-structured-results) add an output schema and validate the handler's response.
+
 ## Learn more
 
+- [Benchmark and compatibility checks](benchmarks/README.md) explain how to run JMH and compare public API signatures.
 - [Project map](docs/PROJECT_MAP.md): supported inputs, config and environment precedence, converters, groups, schemas, and current limits.
 - [Version 2.1.0 release notes](docs/releases/v2.1.0.md) cover new inputs, configuration and parsing fixes.
 - [Version 2.0.0 release notes](docs/releases/v2.0.0.md): changes and the required `@OptionGroup` migration from 1.0.0.

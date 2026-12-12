@@ -146,7 +146,7 @@ public data class McpInputError(
 
 private fun Char.isAscii(): Boolean = code <= 0x7f
 
-private fun String.jsonQuoted(): String = buildString {
+internal fun String.jsonQuoted(): String = buildString {
     append('"')
     for (character in this@jsonQuoted) {
         when (character) {

@@ -63,3 +63,44 @@ val result = lookup.invoke(mapOf("sku" to "SKU-0042")) { it.sku }
 ```
 
 The parser snapshots the schema when constructed. Explicit `customTypeSchemas` entries override converter schemas. Both paths require `"type": "string"`. The converter must enforce any advertised pattern or format. The host supplies decoded numbers for numeric inputs and exact constant names for native enums.
+
+## Optional structured results
+
+Use `withOutputSchema` when the host wants to advertise a result shape and check each response. This example counts nonblank lines in a list.
+
+```kotlin
+import com.joelromanpr.commandline.ktx.Parser
+import com.joelromanpr.commandline.ktx.annotations.Option
+import com.joelromanpr.commandline.ktx.annotations.Range
+import com.joelromanpr.commandline.ktx.mcp.mcpTool
+import com.joelromanpr.commandline.ktx.mcp.withOutputSchema
+
+class Lines {
+    @Option(longName = "lines", required = true)
+    var lines: List<String> = emptyList()
+}
+
+class LineCount {
+    @Option(longName = "count", required = true)
+    @Range(min = 0)
+    var count: Int = 0
+}
+
+fun main() {
+    val tool = Parser.Default.mcpTool<Lines>("count_lines", "Count nonblank lines")
+        .withOutputSchema(LineCount::class)
+    val descriptor = tool.descriptor()
+    check("outputSchema" in descriptor)
+
+    val result = tool.invoke(mapOf("lines" to listOf("first", " ", "last"))) { input ->
+        mapOf("count" to input.lines.count { it.isNotBlank() })
+    }
+    check(result["structuredContent"] == mapOf("count" to 2))
+}
+```
+
+The wrapper returns [MCP tool result fields](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#structured-content) ready for the host to serialize. A successful call includes a snapshot of the supplied fields in `structuredContent` and matching JSON in a text block. Only include fields that the client should receive. Omitted optional fields stay omitted.
+
+The output model uses the built-in parser types, including exact enum names and string lists. Supply JSON-compatible values with canonical field names. Use `Long` or `BigDecimal` for large integers to avoid floating-point rounding. Custom output converters and arbitrary nested objects are unsupported.
+
+Invalid input skips the handler. Invalid output returns a generic `INVALID_OUTPUT` message without disclosing handler data. Both errors use `isError = true` and omit `structuredContent`. Handler exceptions propagate to the host.
