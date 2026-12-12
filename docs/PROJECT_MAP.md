@@ -24,6 +24,12 @@ The public core API lives under `library/src/main/kotlin/com/joelromanpr/command
 4. `parseStructured` accepts typed values keyed by canonical long names (or short names where no long name exists) and positional property names. It rejects unknown fields and invalid types. It applies annotation defaults and property initial values, but does not read config or environment state.
 5. A successful `ParserResult.Parsed.sources` records the source of each supplied property. Initial property values do not appear in this map. Errors expose stable codes and field names; CLI token errors can include a zero-based index. A sensitive option redacts rejected values from diagnostics.
 
+Source precedence applies to the whole exclusive group. A configured member displaces another member's environment value or annotation default. Two members at the winning priority conflict. An invalid higher-priority input reports an error and blocks lower-priority alternatives. A group cannot contain two inputs that each require an explicit value.
+
+Use `--token=-value` when a sensitive string starts with a dash. A separate unrecognized flag after a sensitive option is rejected and masked. A custom Boolean converter expects an explicit string, either `--flag yes` or `--flag=yes`.
+
+Structured integer inputs accept exact whole numbers within the declared bounds, including `2.0`. Fractions, numeric strings, nonfinite numbers and overflow are rejected.
+
 `CommandSpec.toJsonSchema()` describes built-in types, integer bounds, required fields, and group rules with `additionalProperties: false`. Application defaults remain in `CommandSpec` metadata but are not exported as JSON Schema `default` values. A custom converter needs a caller-provided schema; the structured parser still passes its string value to that converter and does not validate arbitrary custom schema keywords.
 
 ## Remaining limitations and useful contributions

@@ -108,7 +108,7 @@ public class Parser(
             errors.add(ParseError.ValidationFailed("config", "Could not read configuration file: ${exception.message}"))
             emptyMap()
         }
-        val attemptedOptions = mutableSetOf<String>()
+        val attemptedProperties = mutableSetOf<String>()
         val successfulProperties = mutableSetOf<String>()
         val sources = mutableMapOf<String, ValueSource>()
         val positionalArgs = mutableListOf<Pair<String, Int>>()
@@ -140,7 +140,7 @@ public class Parser(
             }
             val (property, option) = entry
             val optionTokenIndex = i
-            attemptedOptions.add(property.name)
+            attemptedProperties.add(property.name)
             val value = when {
                 attachedValue != null -> attachedValue
                 property.returnType.classifier == Boolean::class && !hasConverter(Boolean::class) -> "true"
@@ -173,6 +173,7 @@ public class Parser(
         for ((index, pair) in valueMap.toSortedMap()) {
             val (property, value) = pair
             if (index < positionalArgs.size) {
+                attemptedProperties.add(property.name)
                 val error = setPropertyValue(property, instance, positionalArgs[index].first, argName = property.name)
                 if (error == null) {
                     successfulProperties.add(property.name)
@@ -189,23 +190,20 @@ public class Parser(
             }
         }
 
-        for ((property, option) in options) {
-            if (property.name in attemptedOptions) continue
-            if (option.group.isNotEmpty() && groupMembers.getValue(option.group).any {
-                    it != property.name && sources[it] == ValueSource.CLI
-                }) continue
-            val optionName = option.longName.ifEmpty { option.shortName.toString() }
-            val envVar = property.findAnnotation<EnvVar>()
-            val envValue = envVar?.let { System.getenv(it.name) }
-            val fallback = when {
-                configValues.containsKey(optionName) -> configValues.getValue(optionName) to ValueSource.CONFIG
-                envValue != null -> envValue to ValueSource.ENVIRONMENT
-                option.default.isNotEmpty() -> option.default to ValueSource.ANNOTATION_DEFAULT
-                else -> null
-            }
-            if (fallback != null) {
-                val (valueToSet, source) = fallback
-                attemptedOptions.add(property.name)
+        // Resolve a whole source at a time. Members at the same priority still conflict,
+        // and an invalid higher-priority input must never activate a different fallback.
+        for (source in listOf(ValueSource.CONFIG, ValueSource.ENVIRONMENT, ValueSource.ANNOTATION_DEFAULT)) {
+            val occupiedGroups = groupMembers.filterValues { members -> members.any { it in attemptedProperties } }
+            for ((property, option) in options) {
+                if (property.name in attemptedProperties || option.group in occupiedGroups) continue
+                val optionName = option.longName.ifEmpty { option.shortName.toString() }
+                val valueToSet = when (source) {
+                    ValueSource.CONFIG -> configValues[optionName]
+                    ValueSource.ENVIRONMENT -> property.findAnnotation<EnvVar>()?.let { System.getenv(it.name) }
+                    ValueSource.ANNOTATION_DEFAULT -> option.default.takeIf { it.isNotEmpty() }
+                    else -> error("Unexpected fallback source")
+                } ?: continue
+                attemptedProperties.add(property.name)
                 val error = setPropertyValue(property, instance, valueToSet, option.separator, optionName)
                 if (error == null) {
                     successfulProperties.add(property.name)
@@ -215,7 +213,7 @@ public class Parser(
         }
 
         for ((property, option) in options) {
-            if (option.required && property.name !in attemptedOptions && option.default.isEmpty()) {
+            if (option.required && property.name !in attemptedProperties && option.default.isEmpty()) {
                 errors.add(ParseError.MissingRequired(option.longName.ifEmpty { option.shortName.toString() }))
             }
         }

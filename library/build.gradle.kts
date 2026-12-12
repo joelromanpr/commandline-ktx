@@ -16,6 +16,7 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    environment("COMMANDLINE_KTX_TEST_SOURCE", "from-env")
 }
 
 kotlin {
