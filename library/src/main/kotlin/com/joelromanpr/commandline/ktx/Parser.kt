@@ -22,7 +22,6 @@ import com.joelromanpr.commandline.ktx.core.ParseError
 import com.joelromanpr.commandline.ktx.core.ParserResult
 import com.joelromanpr.commandline.ktx.core.ValueSource
 import java.math.BigDecimal
-import java.math.BigInteger
 import kotlin.reflect.KClass
 import kotlin.reflect.KMutableProperty1
 import kotlin.reflect.full.createInstance
@@ -310,23 +309,6 @@ public class Parser(
         }
     }
 
-    private fun exactInt(raw: Any): Int? = try {
-        when (raw) {
-            is Byte, is Short, is Int -> (raw as Number).toInt()
-            is Long -> Math.toIntExact(raw)
-            is BigInteger -> raw.intValueExact()
-            is BigDecimal -> raw.intValueExact()
-            is Float, is Double -> {
-                // Widen Float first so a rounded Int.MAX_VALUE cannot pass the round trip.
-                val number = (raw as Number).toDouble()
-                number.toInt().takeIf { it.toDouble() == number }
-            }
-            else -> null
-        }
-    } catch (_: ArithmeticException) {
-        null
-    }
-
     private fun <T : Any> setStructuredPropertyValue(
         property: KMutableProperty1<T, *>,
         instance: T,
@@ -342,19 +324,26 @@ public class Parser(
             if (raw !is String) return ParseError.InvalidType(name, "String", actual)
             return setPropertyValue(property, instance, raw, argName = name)
         }
+        val type = property.returnType.classifier
         val converted: Any = when (kind) {
             InputKind.INTEGER -> {
-                val integer = exactInt(raw) ?: return ParseError.InvalidType(name, "Int", actual)
-                if (minimum != null && integer < minimum || maximum != null && integer > maximum) {
-                    return ParseError.ValidationFailed(name, "Value must be within the declared range.")
+                val integer = exactLong(raw)
+                    ?: return ParseError.InvalidType(name, if (type == Long::class) "Long" else "Int", actual)
+                if (type == Long::class) {
+                    integer
+                } else {
+                    if (integer !in Int.MIN_VALUE..Int.MAX_VALUE) return ParseError.InvalidType(name, "Int", actual)
+                    if (minimum != null && integer < minimum || maximum != null && integer > maximum) {
+                        return ParseError.ValidationFailed(name, "Value must be within the declared range.")
+                    }
+                    integer.toInt()
                 }
-                integer
             }
-            InputKind.NUMBER -> {
-                val number = (raw as? Number)?.toDouble()
-                    ?: return ParseError.InvalidType(name, "Double", actual)
-                if (!number.isFinite()) return ParseError.InvalidType(name, "finite Double", actual)
-                number
+            InputKind.NUMBER -> when (type) {
+                BigDecimal::class -> decimalNumber(raw) ?: return ParseError.InvalidType(name, "BigDecimal", actual)
+                Float::class -> finiteFloat(raw) ?: return ParseError.InvalidType(name, "finite Float", actual)
+                else -> (raw as? Number)?.toDouble()?.takeIf { it.isFinite() }
+                    ?: return ParseError.InvalidType(name, "finite Double", actual)
             }
             InputKind.BOOLEAN -> raw as? Boolean ?: return ParseError.InvalidType(name, "Boolean", actual)
             InputKind.STRING_LIST -> {
@@ -386,8 +375,8 @@ public class Parser(
         if (!value.startsWith("-") || value.length == 1) return false
         return when (type) {
             // Keep overflowing integers with their input so conversion can report INVALID_TYPE.
-            Int::class -> (1 until value.length).all { value[it].isDigit() }
-            Double::class -> value.toDoubleOrNull() != null
+            Int::class, Long::class -> (1 until value.length).all { value[it].isDigit() }
+            Double::class, Float::class, BigDecimal::class -> value.toDoubleOrNull() != null
             else -> false
         }
     }
@@ -412,7 +401,7 @@ public class Parser(
 
         return try {
             @Suppress("UNCHECKED_CAST")
-            when (property.returnType.classifier) {
+            when (type) {
                 String::class -> (property as KMutableProperty1<T, String>).set(instance, value)
                 Int::class -> {
                     val intValue = value.toInt()
@@ -426,6 +415,12 @@ public class Parser(
                     (property as KMutableProperty1<T, Int>).set(instance, intValue)
                 }
 
+                Long::class -> (property as KMutableProperty1<T, Long>).set(instance, value.toLong())
+                BigDecimal::class -> (property as KMutableProperty1<T, BigDecimal>).set(instance, value.toBigDecimal())
+                Float::class -> {
+                    val number = parseFloat(value) ?: return ParseError.InvalidType(argName, "finite Float", value)
+                    (property as KMutableProperty1<T, Float>).set(instance, number)
+                }
                 Double::class -> {
                     val doubleValue = value.toDouble()
                     if (!doubleValue.isFinite()) return ParseError.InvalidType(argName, "finite Double", value)

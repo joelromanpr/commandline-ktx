@@ -22,6 +22,7 @@ import com.joelromanpr.commandline.ktx.annotations.Option
 import com.joelromanpr.commandline.ktx.annotations.OptionGroup
 import com.joelromanpr.commandline.ktx.annotations.Range
 import com.joelromanpr.commandline.ktx.annotations.Value
+import java.math.BigDecimal
 import java.util.Collections
 import kotlin.reflect.KClass
 import kotlin.reflect.KMutableProperty1
@@ -162,7 +163,7 @@ public class CommandSpec<T : Any> private constructor(
                     ?: throw IllegalArgumentException("Unsupported type on '${property.name}'")
                 val kind = if (type in converterTypes) InputKind.CUSTOM else kindOf(property.returnType, type)
                 val range = property.findAnnotation<Range>()
-                require(range == null || kind == InputKind.INTEGER) {
+                require(range == null || kind == InputKind.INTEGER && type == Int::class) {
                     "@Range on '${property.name}' requires an Int property"
                 }
                 require(range == null || range.min <= range.max) {
@@ -262,18 +263,22 @@ public class CommandSpec<T : Any> private constructor(
         private fun validDefault(kind: InputKind, type: KClass<*>, value: String, range: Range?): Boolean = when (kind) {
             InputKind.STRING -> type == String::class || type.enumConstant(value) != null
             InputKind.STRING_LIST -> true
-            InputKind.INTEGER -> value.toIntOrNull()?.let { number ->
-                range == null || number in range.min..range.max
-            } ?: false
-            InputKind.NUMBER -> value.toDoubleOrNull()?.isFinite() == true
+            InputKind.INTEGER -> if (type == Long::class) value.toLongOrNull() != null else {
+                value.toIntOrNull()?.let { number -> range == null || number in range.min..range.max } ?: false
+            }
+            InputKind.NUMBER -> when (type) {
+                BigDecimal::class -> value.toBigDecimalOrNull() != null
+                Float::class -> parseFloat(value) != null
+                else -> value.toDoubleOrNull()?.isFinite() == true
+            }
             InputKind.BOOLEAN -> value.toBooleanStrictOrNull() != null
             InputKind.CUSTOM -> false
         }
 
         private fun kindOf(type: kotlin.reflect.KType, classifier: KClass<*>): InputKind = when (classifier) {
             String::class -> InputKind.STRING
-            Int::class -> InputKind.INTEGER
-            Double::class -> InputKind.NUMBER
+            Int::class, Long::class -> InputKind.INTEGER
+            Double::class, Float::class, BigDecimal::class -> InputKind.NUMBER
             Boolean::class -> InputKind.BOOLEAN
             List::class -> {
                 require(type.arguments.singleOrNull()?.type?.classifier == String::class) {
@@ -362,9 +367,19 @@ public class CommandSpec<T : Any> private constructor(
         }
         if (description.isNotBlank()) schema["description"] = description
         enumNames(kind, kotlinType)?.let { schema["enum"] = it }
-        if (kind == InputKind.INTEGER) {
-            schema["minimum"] = minimum ?: Int.MIN_VALUE
-            schema["maximum"] = maximum ?: Int.MAX_VALUE
+        when {
+            kind == InputKind.INTEGER && kotlinType == Long::class -> {
+                schema["minimum"] = Long.MIN_VALUE
+                schema["maximum"] = Long.MAX_VALUE
+            }
+            kind == InputKind.INTEGER -> {
+                schema["minimum"] = minimum ?: Int.MIN_VALUE
+                schema["maximum"] = maximum ?: Int.MAX_VALUE
+            }
+            kind == InputKind.NUMBER && kotlinType == Float::class -> {
+                schema["minimum"] = -Float.MAX_VALUE.toDouble()
+                schema["maximum"] = Float.MAX_VALUE.toDouble()
+            }
         }
         return schema
     }
