@@ -2,6 +2,7 @@
 
 [![Build](https://img.shields.io/github/actions/workflow/status/joelromanpr/commandline-ktx/verify.yml?branch=main)](https://github.com/joelromanpr/commandline-ktx/actions/workflows/verify.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.joelromanpr/commandline-ktx.svg)](https://central.sonatype.com/artifact/io.github.joelromanpr/commandline-ktx)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-30363D?logo=githubsponsors&logoColor=EA4AAA)](https://github.com/sponsors/joelromanpr)
 
 **One Kotlin data class for your CLI and your agent tools.** Parse arguments, validate typed maps and generate JSON Schema on JVM 17. Your application decides what to run and how to handle errors.
 
@@ -107,3 +108,9 @@ and test that invalid inputs never start an import.
 | Upgrade an existing project | [2.2.0](docs/releases/v2.2.0.md) · [2.1.0](docs/releases/v2.1.0.md) · [1.x migration](docs/releases/v2.0.0.md) |
 
 [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+
+## Sponsorship
+
+Your support helps me keep validation consistent across CLI flags, structured inputs, and the MCP bridge, with runnable examples for each.
+
+**[Sponsor monthly](https://github.com/sponsors/joelromanpr)** · [Give once](https://github.com/sponsors/joelromanpr?frequency=one-time)
