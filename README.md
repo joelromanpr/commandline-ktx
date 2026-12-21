@@ -107,10 +107,10 @@ and test that invalid inputs never start an import.
 | Compare performance or public JVM signatures | [Benchmarks and compatibility](benchmarks/README.md) |
 | Upgrade an existing project | [2.2.0](docs/releases/v2.2.0.md) · [2.1.0](docs/releases/v2.1.0.md) · [1.x migration](docs/releases/v2.0.0.md) |
 
+[Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
+
 ## Sponsorship
 
 Your support helps me keep validation consistent across CLI flags, structured inputs, and the MCP bridge, with runnable examples for each.
 
 **[Sponsor monthly](https://github.com/sponsors/joelromanpr)** · [Give once](https://github.com/sponsors/joelromanpr?frequency=one-time)
-
-[Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)
